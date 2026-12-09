@@ -171,3 +171,27 @@ uv run python -m app.models.analyze_label_balance --dataset data/processed/binan
 Los resultados guardan distribucion y fechas de train/validation/test, prediccion por clase,
 metricas y temperatura en `models/evaluations/`. No se cambia la etiqueta ni los pesos
 por defecto hasta validar la estabilidad en datos posteriores.
+
+
+## Interfaz grafica TypeScript
+
+El panel React + TypeScript vive en frontend/. Incluye estado de API, exchanges, grafico
+de velas, inventario de datasets/modelos/evaluaciones y actividad de procesos. La API ofrece
+tareas controladas (construir dataset, entrenar, walk-forward, diagnostico de clases y backfill)
+en /v1/system/jobs. No acepta comandos arbitrarios y limita a un job simultaneo. Los logs
+persisten en models/job_logs/.
+
+Con Docker/Kiri ejecutar: docker compose up --build -d
+
+Panel: http://localhost:3000. API/OpenAPI: http://localhost:8000/docs. Los puertos de UI/API
+quedan ligados a localhost. data/ y models/ se montan en la API para compartir datasets y
+artefactos con el proyecto.
+
+## Prediccion selectiva y abstencion
+
+app.models.selective_prediction calcula umbrales de confianza por clase para lograr 80% de
+cobertura en las predicciones de validacion. Los umbrales se congelan antes de evaluar test.
+Si la confianza no alcanza el umbral de su clase, el sistema se abstiene (sin senal suficiente).
+Se informan cobertura, abstencion, accuracy y balanced accuracy entre predicciones cubiertas.
+La cobertura objetivo no garantiza una mejora; se debe medir en ventanas futuras no usadas
+para seleccionar modelos ni umbrales.

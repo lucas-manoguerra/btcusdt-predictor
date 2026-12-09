@@ -13,6 +13,7 @@ from sklearn.metrics import accuracy_score, balanced_accuracy_score, f1_score, l
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from app.models.selective_prediction import selective_metrics, tune_class_thresholds
 from app.models.train_baseline import (
     CLASS_TO_ID,
     ID_TO_CLASS,
@@ -163,7 +164,10 @@ def analyze_label_balance(
 
             # Temperature is fitted only on validation and then frozen for test.
             temperature = _fit_temperature(y_validation, validation_probabilities)
+            calibrated_validation = _temperature_scale(validation_probabilities, temperature)
             calibrated_test = _temperature_scale(test_probabilities, temperature)
+            thresholds = tune_class_thresholds(calibrated_validation)
+            selective_test = selective_metrics(y_test.to_numpy(), calibrated_test, thresholds)
             strategies[strategy] = {
                 "class_weights": _class_weights(y_train, strategy),
                 "temperature": temperature,
@@ -173,6 +177,7 @@ def analyze_label_balance(
                 )),
                 "test_uncalibrated": _metrics(y_test, test_probabilities),
                 "test_temperature_calibrated": _metrics(y_test, calibrated_test),
+                "test_selective": selective_test,
             }
 
         distribution = {}
@@ -219,6 +224,8 @@ def analyze_label_balance(
             "Weighting strategies are none, square-root inverse frequency, and inverse frequency.",
             "Temperature scaling is fitted on each fold's validation partition only; test is untouched.",
             "Temperature scaling changes probability calibration, not argmax class predictions.",
+            "Per-class confidence thresholds are optimized on validation only; test is used once for evaluation.",
+            "Selective predictions abstain when the predicted class confidence is below its frozen threshold.",
             "This experiment does not select a final model or modify the target definition.",
         ],
     }

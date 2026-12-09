@@ -12,3 +12,6 @@ __pycache__/
 models/artifacts/
 data/
 models/evaluations/
+
+models/job_logs/
+*.tsbuildinfo
