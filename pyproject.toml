@@ -1,0 +1,26 @@
+[project]
+name = "btcusdt-predictor"
+version = "0.1.0"
+description = "Hybrid quantitative and multi-agent BTCUSDT prediction system"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.30,<1",
+  "pydantic-settings>=2.5,<3",
+  "sqlalchemy[asyncio]>=2.0,<3",
+  "asyncpg>=0.29,<1",
+  "redis>=5,<7",
+  "ccxt>=4.4,<5",
+  "pandas>=2.2,<3",
+  "numpy>=2.0,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.6,<1"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
