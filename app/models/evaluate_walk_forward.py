@@ -17,7 +17,7 @@ from app.models.train_baseline import (
     NON_FEATURE_COLUMNS,
     multiclass_brier_score,
 )
-from app.prediction.labels import HORIZON_BARS
+from app.prediction.labels import HORIZON_BARS, build_direction_labels
 
 logger = logging.getLogger("walk-forward")
 
@@ -43,6 +43,8 @@ def evaluate_walk_forward(
     folds: int = 4,
     initial_train_fraction: float = 0.50,
     test_fraction: float = 0.10,
+    neutral_floor: float = 0.0005,
+    volatility_multiplier: float = 1.0,
 ) -> dict:
     if horizon not in HORIZON_BARS:
         raise ValueError(f"Unknown horizon: {horizon}")
@@ -54,9 +56,17 @@ def evaluate_walk_forward(
     frame = pd.read_parquet(dataset_path)
     target = f"direction_{horizon}"
     future_quality = f"future_complete_{horizon}"
-    required = {"history_complete_50", future_quality, target}
+    required = {"close", "history_complete_50", future_quality, target}
     if not required.issubset(frame.columns):
         raise ValueError(f"Dataset missing columns: {sorted(required - set(frame.columns))}")
+
+    # Recompute targets for each experiment; features remain unchanged and causal.
+    frame[target] = build_direction_labels(
+        frame,
+        horizons={horizon: HORIZON_BARS[horizon]},
+        neutral_floor=neutral_floor,
+        volatility_multiplier=volatility_multiplier,
+    )[f"direction_{horizon}"]
 
     features = [
         column for column in frame.select_dtypes(include=[np.number]).columns
@@ -172,6 +182,8 @@ def evaluate_walk_forward(
     return {
         "dataset": str(dataset_path),
         "horizon": horizon,
+        "neutral_floor": neutral_floor,
+        "volatility_multiplier": volatility_multiplier,
         "rows_eligible": n_rows,
         "folds": fold_results,
         "summary": summary,
@@ -187,6 +199,8 @@ def main() -> None:
     parser.add_argument("--folds", type=int, default=4)
     parser.add_argument("--initial-train-fraction", type=float, default=0.50)
     parser.add_argument("--test-fraction", type=float, default=0.10)
+    parser.add_argument("--neutral-floor", type=float, default=0.0005)
+    parser.add_argument("--volatility-multiplier", type=float, default=1.0)
     parser.add_argument("--output-dir", type=Path, default=Path("models/evaluations"))
     args = parser.parse_args()
 
@@ -197,9 +211,14 @@ def main() -> None:
         folds=args.folds,
         initial_train_fraction=args.initial_train_fraction,
         test_fraction=args.test_fraction,
+        neutral_floor=args.neutral_floor,
+        volatility_multiplier=args.volatility_multiplier,
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    output = args.output_dir / f"{args.dataset.stem}_{args.horizon}_walk_forward.json"
+    output = args.output_dir / (
+        f"{args.dataset.stem}_{args.horizon}_floor{args.neutral_floor:g}_"
+        f"vol{args.volatility_multiplier:g}_walk_forward.json"
+    )
     output.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
     print(f"Saved: {output}")
