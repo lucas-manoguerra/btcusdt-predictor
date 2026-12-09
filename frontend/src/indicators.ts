@@ -8,7 +8,11 @@ export type MarketIndicators = {
   bollingerMiddle: IndicatorPoint[];
   bollingerLower: IndicatorPoint[];
   rsi14: number | null;
+  rsi14Series: IndicatorPoint[];
   atr14: number | null;
+  macd: IndicatorPoint[];
+  macdSignal: IndicatorPoint[];
+  macdHistogram: IndicatorPoint[];
 };
 
 function ema(values: number[], period: number): number[] {
@@ -42,20 +46,19 @@ export function calculateIndicators(input: Candle[]): MarketIndicators {
     middle.push(mean); upper.push(mean + 2 * deviation); lower.push(mean - 2 * deviation);
   }
 
-  let gains = 0, losses = 0;
   const changes = closes.slice(1).map((value, index) => value - closes[index]);
-  const rsi14 = changes.length >= 14 ? (() => {
-    for (const change of changes.slice(0, 14)) {
-      gains += Math.max(change, 0); losses += Math.max(-change, 0);
-    }
-    let avgGain = gains / 14, avgLoss = losses / 14;
+  const rsiValues: number[] = [];
+  if (changes.length >= 14) {
+    let avgGain = changes.slice(0, 14).reduce((sum, change) => sum + Math.max(change, 0), 0) / 14;
+    let avgLoss = changes.slice(0, 14).reduce((sum, change) => sum + Math.max(-change, 0), 0) / 14;
+    const rsi = () => avgLoss === 0 ? (avgGain === 0 ? 50 : 100) : 100 - 100 / (1 + avgGain / avgLoss);
+    rsiValues.push(rsi());
     for (const change of changes.slice(14)) {
       avgGain = (avgGain * 13 + Math.max(change, 0)) / 14;
       avgLoss = (avgLoss * 13 + Math.max(-change, 0)) / 14;
+      rsiValues.push(rsi());
     }
-    if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
-    return 100 - 100 / (1 + avgGain / avgLoss);
-  })() : null;
+  }
 
   const trueRanges = rows.slice(1).map((c, index) =>
     Math.max(c.high - c.low, Math.abs(c.high - rows[index].close), Math.abs(c.low - rows[index].close)));
@@ -65,12 +68,25 @@ export function calculateIndicators(input: Candle[]): MarketIndicators {
     for (const range of trueRanges.slice(14)) atr14 = (atr14 * 13 + range) / 14;
   }
 
+  const ema12 = ema(closes, 12);
+  const ema26 = ema(closes, 26);
+  const macdValues = ema12.slice(14).map((value, index) => value - ema26[index]);
+  const signalValues = ema(macdValues, 9);
+  const macdOffset = closes.length - macdValues.length;
+  const signalOffset = macdOffset + 8;
+  const histogram = macdValues.slice(8).map((value, index) => value - signalValues[index]);
+
   return {
     ema20: toPoints(ema20Values, 19),
     ema50: toPoints(ema50Values, 49),
     bollingerUpper: toPoints(upper, 19),
     bollingerMiddle: toPoints(middle, 19),
     bollingerLower: toPoints(lower, 19),
-    rsi14, atr14,
+    rsi14: rsiValues.at(-1) ?? null,
+    rsi14Series: toPoints(rsiValues, 14),
+    atr14,
+    macd: toPoints(macdValues, macdOffset),
+    macdSignal: toPoints(signalValues, signalOffset),
+    macdHistogram: toPoints(histogram, signalOffset),
   };
 }

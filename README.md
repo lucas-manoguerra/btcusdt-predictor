@@ -1,4 +1,4 @@
-﻿# BTCUSDT Predictor
+# BTCUSDT Predictor
 
 Sistema de predicciÃ³n de direcciÃ³n de BTCUSDT con arquitectura hÃ­brida: modelos cuantitativos + simulaciÃ³n multiagente inspirada en MiroFish.
 
@@ -29,11 +29,18 @@ uv sync --extra dev
 uv run uvicorn app.main:app --reload
 ```
 
-## Docker
+## Inicio rapido (Windows + Kiri / Docker)
+Desde la raíz del repositorio, un solo comando levanta y construye todos los servicios:
+
 ```powershell
-Copy-Item .env.example .env
-docker compose up --build
+.\scripts\start.ps1
 ```
+
+El script comprueba Docker Compose, crea `.env` desde `.env.example` si todavía no existe, ejecuta `docker compose up -d --build` y espera a que la API y el dashboard respondan. Al finalizar muestra los servicios y sus URLs.
+
+Opciones: `-NoBuild` reutiliza las imágenes existentes; `-NoWait` no espera los health checks. Para apagar todo: `docker compose down` (los datos persistentes de PostgreSQL/Redis se conservan). Para ver logs: `docker compose logs -f`.
+
+También se puede ejecutar directamente `docker compose up --build -d` si se prefiere no usar el script.
 
 API: http://localhost:8000  
 OpenAPI: http://localhost:8000/docs  
@@ -225,4 +232,4 @@ coverage y build en cada cambio del frontend.
 
 ### Market Workbench
 
-La vista Mercado incorpora overlays EMA(20), EMA(50) y Bandas de Bollinger, además de métricas RSI(14) y ATR(14). Los indicadores se calculan en el cliente a partir de las velas OHLCV del exchange/timeframe seleccionado, con warm-up explícito (sin valores hasta contar con historial suficiente). No generan recomendaciones ni señales de entrada/salida. Pruebas unitarias de los cálculos en `frontend/src/indicators.test.ts`.
+La vista Mercado incorpora overlays EMA(20), EMA(50) y Bandas de Bollinger, además de paneles RSI(14) y MACD(12/26/9) sincronizados por rango temporal con el gráfico principal. El ATR(14) y el RSI actual se muestran como métricas. Los indicadores se calculan en el cliente a partir de las velas OHLCV del exchange/timeframe seleccionado, con warm-up explícito. No generan recomendaciones ni señales de entrada/salida. Pruebas unitarias de los cálculos en `frontend/src/indicators.test.ts`.
