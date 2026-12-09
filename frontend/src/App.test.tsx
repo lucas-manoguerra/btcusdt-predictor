@@ -35,7 +35,11 @@ describe("control center", () => {
   it("loads the advanced market view and changes timeframe", async () => {
     const fetchMock = mockApi(); renderApp();
     fireEvent.click(await screen.findByText("Mercado"));
-    expect(await screen.findByText("Advanced market chart")).toBeInTheDocument();
+    expect(await screen.findByText("Market workbench")).toBeInTheDocument();
+    const ema20 = screen.getByRole("button", { name: "EMA 20" });
+    expect(ema20).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(ema20);
+    expect(ema20).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(screen.getByRole("button", { name: "15m" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("timeframe=15m"), undefined));
   });

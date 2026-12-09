@@ -1,14 +1,17 @@
 import { useEffect, useRef } from "react";
-import { CandlestickSeries, ColorType, HistogramSeries, createChart, type ISeriesApi } from "lightweight-charts";
+import { CandlestickSeries, ColorType, HistogramSeries, LineSeries, createChart, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { Candle } from "./api";
 import { toChartData } from "./chart-data";
+import { calculateIndicators } from "./indicators";
 
-type Props = { data: Candle[]; height?: number };
-export function MarketChart({ data, height = 440 }: Props) {
+type Props = { data: Candle[]; height?: number; overlays?: { ema20: boolean; ema50: boolean; bollinger: boolean } };
+type Line = ISeriesApi<"Line">;
+export function MarketChart({ data, height = 440, overlays = { ema20: false, ema50: false, bollinger: false } }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof createChart> | null>(null);
   const candlesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const linesRef = useRef<{ ema20: Line; ema50: Line; upper: Line; middle: Line; lower: Line } | null>(null);
   const hasFitContent = useRef(false);
 
   useEffect(() => {
@@ -30,9 +33,15 @@ export function MarketChart({ data, height = 440 }: Props) {
       lastValueVisible: false, priceLineVisible: false,
     });
     volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    const ema20 = chart.addSeries(LineSeries, { color: "#f2c66d", lineWidth: 2, title: "EMA 20", visible: false, lastValueVisible: false });
+    const ema50 = chart.addSeries(LineSeries, { color: "#69a9f5", lineWidth: 2, title: "EMA 50", visible: false, lastValueVisible: false });
+    const upper = chart.addSeries(LineSeries, { color: "#a58be8", lineWidth: 1, title: "BB upper", visible: false, lastValueVisible: false, priceLineVisible: false });
+    const middle = chart.addSeries(LineSeries, { color: "#a58be8", lineWidth: 1, lineStyle: 2, title: "BB middle", visible: false, lastValueVisible: false, priceLineVisible: false });
+    const lower = chart.addSeries(LineSeries, { color: "#a58be8", lineWidth: 1, title: "BB lower", visible: false, lastValueVisible: false, priceLineVisible: false });
     chartRef.current = chart;
     candlesRef.current = candleSeries;
     volumeRef.current = volumeSeries;
+    linesRef.current = { ema20, ema50, upper, middle, lower };
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width;
       if (width) chart.applyOptions({ width });
@@ -41,24 +50,34 @@ export function MarketChart({ data, height = 440 }: Props) {
     return () => {
       observer.disconnect();
       chart.remove();
-      chartRef.current = null;
-      candlesRef.current = null;
-      volumeRef.current = null;
+      chartRef.current = null; candlesRef.current = null; volumeRef.current = null; linesRef.current = null;
     };
   }, [height]);
 
   useEffect(() => {
-    if (!chartRef.current || !candlesRef.current || !volumeRef.current) return;
+    if (!chartRef.current || !candlesRef.current || !volumeRef.current || !linesRef.current) return;
     const result = toChartData(data);
     candlesRef.current.setData(result.candles);
     volumeRef.current.setData(result.volume);
+    const calculated = calculateIndicators(data);
+    linesRef.current.ema20.setData(calculated.ema20.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+    linesRef.current.ema50.setData(calculated.ema50.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+    linesRef.current.upper.setData(calculated.bollingerUpper.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+    linesRef.current.middle.setData(calculated.bollingerMiddle.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+    linesRef.current.lower.setData(calculated.bollingerLower.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
     if (result.candles.length && !hasFitContent.current) {
       chartRef.current.timeScale().fitContent();
       hasFitContent.current = true;
-    } else if (!result.candles.length) {
-      hasFitContent.current = false;
-    }
+    } else if (!result.candles.length) hasFitContent.current = false;
   }, [data]);
+
+  useEffect(() => {
+    const lines = linesRef.current;
+    if (!lines) return;
+    lines.ema20.applyOptions({ visible: overlays.ema20 });
+    lines.ema50.applyOptions({ visible: overlays.ema50 });
+    for (const line of [lines.upper, lines.middle, lines.lower]) line.applyOptions({ visible: overlays.bollinger });
+  }, [overlays]);
 
   return <div className="market-chart" data-testid="market-chart">
     {data.length === 0 && <div className="chart-empty">Esperando datos OHLCV...</div>}

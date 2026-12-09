@@ -222,3 +222,7 @@ Vitest + Testing Library cubren cliente HTTP, formateo, normalizacion OHLCV, cic
 del chart e interacciones principales del panel. La cobertura de utilidades de datos tiene
 umbral por archivo (80% lineas/funciones/ramas y 80% statements). CI ejecuta tests,
 coverage y build en cada cambio del frontend.
+
+### Market Workbench
+
+La vista Mercado incorpora overlays EMA(20), EMA(50) y Bandas de Bollinger, además de métricas RSI(14) y ATR(14). Los indicadores se calculan en el cliente a partir de las velas OHLCV del exchange/timeframe seleccionado, con warm-up explícito (sin valores hasta contar con historial suficiente). No generan recomendaciones ni señales de entrada/salida. Pruebas unitarias de los cálculos en `frontend/src/indicators.test.ts`.

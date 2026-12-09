@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { api, formatBytes, formatDate, type Asset, type Candle, type Inventory, type Job, type Source } from "./api";
 import { MarketChart } from "./MarketChart";
+import { calculateIndicators } from "./indicators";
 
 const navigation = [
   ["overview", "Resumen", LayoutDashboard], ["sources", "Fuentes", Cable],
@@ -21,6 +22,7 @@ export default function App() {
   const [page, setPage] = useState("overview");
   const [timeframe, setTimeframe] = useState("5m");
   const [exchange, setExchange] = useState("binance");
+  const [overlays, setOverlays] = useState({ ema20: true, ema50: true, bollinger: false });
   const queryClient = useQueryClient();
   const health = useQuery({ queryKey: ["health"], queryFn: () => api<{ status: string }>("/health"), refetchInterval: 15_000 });
   const sources = useQuery({ queryKey: ["sources"], queryFn: () => api<Source[]>("/v1/system/ingestion"), refetchInterval: 15_000 });
@@ -45,6 +47,7 @@ export default function App() {
   const activeJobs = (jobs.data ?? []).filter((job) => job.status === "running").length;
   const title = navigation.find(([id]) => id === page)?.[1] ?? "Resumen";
   const latestPrice = candles.data?.at(-1)?.close;
+  const indicators = useMemo(() => calculateIndicators(candles.data ?? []), [candles.data]);
   const priceChange = useMemo(() => {
     const rows = candles.data ?? [];
     if (rows.length < 2) return null;
@@ -89,7 +92,7 @@ export default function App() {
           <div className="section-heading"><div><h2>Recent activity</h2><p>Últimos procesos ejecutados</p></div><button onClick={() => setPage("system")}>Ver actividad <ChevronRight size={14}/></button></div>
           <JobTable data={jobs.data ?? []}/>
         </>}
-        {page === "market" && <section className="surface market-page"><div className="surface-heading"><div><h2>Advanced market chart</h2><p>Velas japonesas, volumen y escala temporal</p></div><div className="toolbar"><select aria-label="Exchange" value={exchange} onChange={(event) => setExchange(event.target.value)}><option value="">Todos los exchanges</option>{[...new Set(sourceRows.map((source) => source.exchange))].map((item) => <option key={item} value={item}>{item}</option>)}</select><Timeframe value={timeframe} onChange={setTimeframe}/></div></div><MarketChart data={candles.data ?? []} height={520}/><div className="chart-footnote">Datos de velas almacenados localmente. Actualización cada 15 segundos.</div></section>}
+        {page === "market" && <section className="surface market-page"><div className="surface-heading"><div><h2>Market workbench</h2><p>BTC/USDT · velas OHLCV e indicadores técnicos calculados localmente</p></div><div className="toolbar"><select aria-label="Exchange" value={exchange} onChange={(event) => setExchange(event.target.value)}>{[...new Set(sourceRows.map((source) => source.exchange))].map((item) => <option key={item} value={item}>{item}</option>)}</select><Timeframe value={timeframe} onChange={setTimeframe}/></div></div><div className="indicator-toolbar" aria-label="Indicadores"><span>OVERLAYS</span><button aria-pressed={overlays.ema20} className={overlays.ema20 ? "indicator-active" : ""} onClick={() => setOverlays((v) => ({ ...v, ema20: !v.ema20 }))}>EMA 20</button><button aria-pressed={overlays.ema50} className={overlays.ema50 ? "indicator-active" : ""} onClick={() => setOverlays((v) => ({ ...v, ema50: !v.ema50 }))}>EMA 50</button><button aria-pressed={overlays.bollinger} className={overlays.bollinger ? "indicator-active" : ""} onClick={() => setOverlays((v) => ({ ...v, bollinger: !v.bollinger }))}>Bollinger Bands</button></div><MarketChart data={candles.data ?? []} height={520} overlays={overlays}/><div className="indicator-grid"><IndicatorValue label="RSI (14)" value={indicators.rsi14 === null ? "N/D" : indicators.rsi14.toFixed(2)} detail="Momentum · 0–100"/><IndicatorValue label="ATR (14)" value={indicators.atr14 === null ? "N/D" : indicators.atr14.toFixed(2)} detail="Rango verdadero medio"/><IndicatorValue label="EMA (20)" value={indicators.ema20.at(-1)?.value.toFixed(2) ?? "N/D"} detail="Media exponencial"/><IndicatorValue label="EMA (50)" value={indicators.ema50.at(-1)?.value.toFixed(2) ?? "N/D"} detail="Media exponencial"/></div><div className="chart-footnote">Indicadores derivados de las velas visibles; requieren historial suficiente. Actualización cada 15 segundos. No son señales de trading.</div></section>}
         {page === "sources" && <><div className="metric-grid compact"><Metric label="SOURCES" value={String(sourceRows.length)} detail="Configuraciones registradas" icon={<Cable size={17}/>}/><Metric label="HEALTHY" value={String(healthySources)} detail="Sin errores recientes" icon={<Activity size={17}/>}/><Metric label="ERRORS" value={String(sourceRows.filter((item) => item.last_error).length)} detail="Requieren atención" icon={<CircleAlert size={17}/>}/><Metric label="POLLING" value="15s" detail="Frecuencia de refresco" icon={<RefreshCw size={17}/>}/></div><SourceTable data={sourceRows}/></>}
         {page === "datasets" && <AssetSection title="Processed datasets" description="Parquet y metadatos disponibles" data={inventory.data?.datasets ?? []}/>}
         {page === "models" && <AssetSection title="Model artifacts" description="Modelos y serializaciones locales" data={inventory.data?.models ?? []}/>}
@@ -102,6 +105,9 @@ export default function App() {
       </div>
     </main>
   </div>;
+}
+function IndicatorValue({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return <div className="indicator-value"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div>;
 }
 function Metric({ label, value, detail, icon, positive }: { label: string; value: string; detail: string; icon: React.ReactNode; positive?: boolean }) {
   return <div className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small className={positive === undefined ? "" : positive ? "positive" : "negative"}>{positive === undefined ? null : positive ? <ArrowUpRight size={13}/> : <ArrowDownRight size={13}/>} {detail}</small></div>;

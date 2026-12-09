@@ -7,7 +7,7 @@ const { createChartMock, setCandles, setVolume, fitContent, removeChart } = vi.h
   createChartMock: vi.fn(), setCandles: vi.fn(), setVolume: vi.fn(), fitContent: vi.fn(), removeChart: vi.fn(),
 }));
 vi.mock("lightweight-charts", () => ({
-  CandlestickSeries: {}, HistogramSeries: {}, ColorType: { Solid: "solid" },
+  CandlestickSeries: {}, HistogramSeries: {}, LineSeries: {}, ColorType: { Solid: "solid" },
   createChart: createChartMock,
 }));
 class ResizeObserverMock {
@@ -19,9 +19,7 @@ const candle: Candle = { open_time: "2026-12-09T12:00:00Z", open: 100, high: 110
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ResizeObserverMock);
   createChartMock.mockReturnValue({
-    addSeries: vi.fn().mockReturnValueOnce({ setData: setCandles }).mockReturnValueOnce({
-      setData: setVolume, priceScale: () => ({ applyOptions: vi.fn() }),
-    }),
+    addSeries: vi.fn().mockImplementationOnce(() => ({ setData: setCandles })).mockImplementationOnce(() => ({ setData: setVolume, priceScale: () => ({ applyOptions: vi.fn() }) })).mockImplementation(() => ({ setData: vi.fn(), applyOptions: vi.fn() })),
     timeScale: () => ({ fitContent }), applyOptions: vi.fn(), remove: removeChart,
   });
 });
