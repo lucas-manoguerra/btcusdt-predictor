@@ -142,3 +142,15 @@ uv run python -m app.models.evaluate_walk_forward --dataset data/processed/binan
 La evaluacion walk-forward usa cuatro ventanas de prueba, entrenamiento expansivo y purga por horizonte. Los artefactos y resultados locales se guardan en models/artifacts/ y models/evaluations/, excluidos de Git.
 
 Docker también instala las dependencias con uv a partir de `uv.lock`.
+
+
+## Comparación de clasificadores (CPU)
+
+Comparación reproducible de Logistic Regression, HistGradientBoosting y LightGBM contra un baseline de clase mayoritaria, usando las mismas cuatro ventanas walk-forward, splits cronológicos expansivos y purga temporal por horizonte. La importancia de variables se estima por permutación en cada bloque fuera de muestra y se promedia entre ventanas.
+
+Ejecutar para un horizonte:
+```powershell
+uv run python -m app.models.compare_models --dataset data/processed/binance_spot_BTCUSDT_5m.parquet --horizon 5m --importance-repeats 2
+```
+
+Repetir con `15m`, `1h`, `4h` o `24h`. Los informes JSON quedan en `models/evaluations/` (ignorado por Git). La importancia negativa o cercana a cero indica que permutar esa variable no empeoró el balanced accuracy en estas ventanas; no demuestra que la variable sea inútil en otros períodos. No eliminar variables ni elegir hiperparámetros basándose en estas mismas ventanas: reservar un holdout posterior para la decisión final.
