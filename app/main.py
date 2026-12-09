@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from sqlalchemy import text
+
 from app.api.routes import router
 from app.core.config import settings
 from app.db.models import Base

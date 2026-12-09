@@ -2,13 +2,19 @@
 
 ## Phase 1 — Market data foundation
 - [x] Repository and service skeleton
-- [x] Public OHLCV collector adapter through CCXT
-- [x] PostgreSQL candle persistence and read API
-- [ ] Exchange health/latency telemetry and retry/backoff
-- [ ] Validate exchange market types and Bitunix CCXT support
+- [x] CCXT public OHLCV collector
+- [x] Live symbol checks for Binance, BingX, Bybit, OKX and LBank (spot/swap)
+- [x] Bitunix public futures kline adapter and live endpoint check
+- [x] Closed-candle validation and duplicate-safe upserts
+- [x] Incremental pagination for CCXT sources
+- [x] Backward historical pagination for Bitunix futures
+- [x] Per-source ingestion status and retry/backoff
+- [ ] Bitunix spot adapter with verified volume data
+- [ ] Docker integration test and database migration strategy
+- [ ] Order book and trades ingestion
 
 ## Phase 2 — Quantitative baseline
-- [ ] Multi-exchange normalization and quality checks
+- [ ] Multi-exchange normalization and data quality checks
 - [ ] Features: returns, realized volatility, ATR, RSI, EMA, relative volume, spread and cross-exchange dispersion
 - [ ] Labels for 5m, 15m, 1h, 4h and 24h with volatility-aware neutral bands
 - [ ] LightGBM baseline and walk-forward evaluation

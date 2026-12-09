@@ -2,23 +2,34 @@
 
 Sistema de predicción de dirección de BTCUSDT con arquitectura híbrida: modelos cuantitativos + simulación multiagente inspirada en MiroFish.
 
-## Alcance inicial
-- Horizontes: 5m, 15m, 1h, 4h y 24h.
-- Objetivo: clasificación de dirección del precio (alcista / neutral / bajista).
-- Exchanges: Binance, BingX, Bitunix, Bybit, OKX y LBank.
-- Despliegue reproducible con Docker Compose.
+## Alcance
+- Horizontes objetivo: 5m, 15m, 1h, 4h y 24h.
+- Objetivo: clasificación alcista / neutral / bajista.
+- Exchanges configurados: Binance, BingX, Bitunix, Bybit, OKX y LBank.
+- Mercados: spot y swap cuando el exchange y el símbolo estén disponibles.
+- Despliegue: Docker Compose.
 
 ## Arquitectura
-1. **Ingestion**: captura OHLCV pública de exchanges; conserva exchange, símbolo, timeframe y timestamps.
-2. **Storage**: PostgreSQL (TimescaleDB) para series temporales y Redis para caché/colas.
-3. **Features**: indicadores y microestructura derivados exclusivamente de datos disponibles al instante de predicción.
-4. **Models**: baselines cuantitativos y evaluación walk-forward.
+1. **Ingestion**: CCXT más adaptador REST propio de Bitunix, velas cerradas, reintentos y estado por fuente.
+2. **Storage**: PostgreSQL/TimescaleDB para series temporales y Redis para caché/colas.
+3. **Features**: indicadores técnicos y variables de microestructura.
+4. **Models**: modelos cuantitativos y evaluación walk-forward.
 5. **Simulation**: subsistema multiagente desacoplado; MiroFish no sustituye al modelo cuantitativo.
-6. **Ensemble/API**: combina señales calibradas y expone predicciones con trazabilidad.
+6. **Ensemble/API**: combinación calibrada y trazabilidad de señales.
+
+## Requisitos
+- Python 3.12 (compatible con 3.11).
+- uv.
+- Docker Desktop para ejecutar los servicios.
 
 ## Desarrollo local
-Requiere Python 3.11+ y Docker Desktop.
+```powershell
+Copy-Item .env.example .env
+uv sync --extra dev
+uv run uvicorn app.main:app --reload
+```
 
+## Docker
 ```powershell
 Copy-Item .env.example .env
 docker compose up --build
@@ -28,12 +39,45 @@ API: http://localhost:8000
 OpenAPI: http://localhost:8000/docs  
 Health: http://localhost:8000/health
 
-## Principios de calidad
-- Sin leakage temporal: splits cronológicos y walk-forward.
-- No publicar probabilidades hasta tener validación fuera de muestra.
-- Incluir fees, spread y slippage en cualquier backtest.
-- Guardar timestamps de origen y de recepción.
-- Las claves API no son necesarias para los endpoints públicos de mercado.
+## Endpoints
+- `GET /health`: estado de la API y conectividad con PostgreSQL.
+- `GET /v1/market/candles`: consulta velas por símbolo, timeframe, exchange y mercado.
+- `GET /v1/system/ingestion`: último estado, errores y timestamp de ingesta por fuente.
 
-## Estado
-Fundación del proyecto. La API y el esquema de datos se implementan primero; todavía no hay modelos entrenados ni señales operativas.
+Ejemplo:
+```
+GET /v1/market/candles?symbol=BTC%2FUSDT&timeframe=5m&market_type=spot&limit=100
+```
+
+## Configuración de ingesta
+Variables principales en `.env`:
+- `EXCHANGES`: IDs CCXT separados por coma.
+- `SYMBOL`: símbolo unificado, por defecto BTC/USDT.
+- `MARKET_TYPES`: spot,swap.
+- `TIMEFRAMES`: 5m,15m,1h,4h.
+- `COLLECTOR_INTERVAL_SECONDS`: pausa entre ciclos.
+- `COLLECTOR_BATCH_LIMIT`: máximo de velas por consulta.
+- `COLLECTOR_MAX_RETRIES`: reintentos por consulta.
+- `COLLECTOR_INITIAL_LOOKBACK_DAYS`: profundidad histórica inicial.
+- `COLLECTOR_MAX_PAGES_PER_CYCLE`: páginas procesadas por timeframe en cada ciclo.
+
+### Bitunix
+El adaptador de futuros usa la API pública oficial de Bitunix, no requiere claves para consultar velas y pagina el histórico hacia atrás mediante `endTime`. La documentación de futuros expone `baseVol`, que se utiliza como volumen base. El adaptador spot queda pendiente de una fuente de volumen verificable; el colector registra esa limitación en `/v1/system/ingestion` en lugar de inventar volumen.
+
+- [Documentación oficial de Bitunix Futures Kline](https://www.bitunix.com/api-docs/futures/market/get_kline)
+- [Documentación oficial de Bitunix Spot Kline](https://www.bitunix.com/api-docs/spots/en_us/public/)
+
+La disponibilidad de símbolos, mercados y métodos depende de cada exchange y de la versión de CCXT. Ejecuta `uv run python -m scripts.check_exchange_markets` para comprobar conectividad y disponibilidad.
+
+## Calidad de datos y modelado
+- Solo se almacenan velas cerradas.
+- Clave única por exchange, mercado, símbolo, timeframe y apertura.
+- Los conflictos se resuelven con upsert.
+- Se conservan hora de cierre de fuente y hora de recepción.
+- Los errores de cada fuente quedan visibles en el endpoint de estado.
+- El histórico inicial se completa progresivamente en páginas; no se asume que una sola llamada entrega 30 días.
+- No entrenar con velas abiertas ni hacer splits aleatorios en series temporales.
+- Validar con walk-forward y medir fees, spread y slippage antes de paper trading.
+
+## Estado del proyecto
+Fundación de ingesta en desarrollo. Todavía no hay modelos entrenados ni predicciones operativas. La conexión real de Bitunix futures y el comportamiento continuo de cada colector deben verificarse en ejecución con la base de datos disponible.
