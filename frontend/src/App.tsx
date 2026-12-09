@@ -5,7 +5,7 @@ import {
   ChevronRight, CircleAlert, Clock3, Database, Gauge, LayoutDashboard, Play,
   RefreshCw, Server, Settings2, ShieldCheck, SquareTerminal, TrendingUp, Boxes,
 } from "lucide-react";
-import { api, formatBytes, formatDate, type Asset, type Candle, type CalibrationResponse, type Inventory, type Job, type PredictionResponse, type Source } from "./api";
+import { api, formatBytes, formatDate, type Asset, type Candle, type CalibrationResponse, type Inventory, type Job, type PredictionResponse, type Source, type OnlineEvaluationResponse } from "./api";
 import { MarketChart } from "./MarketChart";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { calculateIndicators } from "./indicators";
@@ -14,7 +14,7 @@ const navigation = [
   ["overview", "Resumen", LayoutDashboard], ["sources", "Fuentes", Cable],
   ["market", "Mercado", ChartCandlestick], ["datasets", "Datasets", Database],
   ["models", "Modelos IA", BrainCircuit], ["training", "Entrenamiento", Boxes],
-  ["evaluation", "Evaluación", ShieldCheck], ["calibration", "Online calibration", Gauge], ["predictions", "Predicciones", TrendingUp],
+  ["evaluation", "Evaluación", ShieldCheck], ["online-evaluation", "Evaluación online", Activity], ["calibration", "Online calibration", Gauge], ["predictions", "Predicciones", TrendingUp],
   ["system", "Sistema y logs", SquareTerminal], ["settings", "Configuración", Settings2],
 ] as const;
 const timeframes = ["5m", "15m", "1h", "4h", "1d"];
@@ -58,6 +58,7 @@ export default function App() {
   const inventory = useQuery({ queryKey: ["inventory"], queryFn: () => api<Inventory>("/v1/system/inventory"), refetchInterval: 30_000 });
   const predictions = useQuery({ queryKey: ["predictions"], queryFn: () => api<PredictionResponse>("/v1/predictions"), enabled: page === "predictions", refetchInterval: 30_000, retry: false });
   const calibration = useQuery({ queryKey: ["calibration"], queryFn: () => api<CalibrationResponse>("/v1/calibration"), enabled: page === "calibration", refetchInterval: 30_000, retry: false });
+  const onlineEvaluation = useQuery({ queryKey: ["online-evaluation"], queryFn: () => api<OnlineEvaluationResponse>("/v1/evaluation/online"), enabled: page === "online-evaluation", refetchInterval: 30_000, retry: false });
   const runJob = useMutation({
     mutationFn: (payload: Record<string, string>) => api<Job>("/v1/system/jobs", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
@@ -124,6 +125,7 @@ export default function App() {
         {page === "evaluation" && <AssetSection title="Evaluation reports" description="Resultados y diagnósticos experimentales" data={inventory.data?.evaluations ?? []}/>}
         {page === "system" && <><div className="metric-grid compact"><Metric label="ACTIVE JOBS" value={String(activeJobs)} detail="Procesos en ejecución" icon={<Gauge size={17}/>}/><Metric label="TOTAL JOBS" value={String(jobs.data?.length ?? 0)} detail="Historial disponible" icon={<SquareTerminal size={17}/>}/><Metric label="API STATUS" value={health.isSuccess ? "Online" : "Offline"} detail="FastAPI local" icon={<Server size={17}/>}/><Metric label="REFRESH" value="5s" detail="Estado de procesos" icon={<RefreshCw size={17}/>}/></div><JobTable data={jobs.data ?? []}/><AssetSection title="Application logs" description="Logs persistidos de los jobs" data={inventory.data?.logs ?? []}/></>}
         {page === "training" && <section className="surface operation-panel"><BrainCircuit size={30}/><h2>Training workspace</h2><p>Ejecuta experimentos desde el panel. Cada tarea queda registrada y sus resultados se guardan en el inventario.</p><div className="operation-actions"><button disabled={isBusy} onClick={() => execute("build_dataset")}>Build dataset</button><button disabled={isBusy} onClick={() => execute("train", { horizon: "1h" })}>Train 1h</button><button disabled={isBusy} onClick={() => execute("train", { horizon: "24h" })}>Train 24h</button></div></section>}
+        {page === "online-evaluation" && <OnlineEvaluationPanel data={onlineEvaluation.data} loading={onlineEvaluation.isLoading} error={onlineEvaluation.error ? String(onlineEvaluation.error) : null} onRefresh={() => void onlineEvaluation.refetch()}/>}
         {page === "calibration" && <CalibrationPanel data={calibration.data} loading={calibration.isLoading} error={calibration.error ? String(calibration.error) : null} onRefresh={() => void calibration.refetch()}/>}
         {page === "predictions" && <PredictionPanel data={predictions.data} loading={predictions.isLoading} error={predictions.error ? String(predictions.error) : null} onRefresh={() => void predictions.refetch()}/>}
         {page === "settings" && <section className="surface empty-state"><Settings2 size={30}/><h2>System configuration</h2><p>La configuración de exchanges, mercados y parámetros se conectará al backend con validación y persistencia.</p></section>}
@@ -132,6 +134,31 @@ export default function App() {
     </main>
   </div>;
 }
+function OnlineEvaluationPanel({ data, loading, error, onRefresh }: { data?: OnlineEvaluationResponse; loading: boolean; error: string | null; onRefresh: () => void }) {
+  const pct = (value?: number) => value === undefined ? "N/D" : (value * 100).toFixed(1) + "%";
+  const score = (value?: number) => value === undefined ? "N/D" : value.toFixed(4);
+  return <div className="prediction-workspace">
+    <div className="prediction-alert"><ShieldCheck size={17}/><div><strong>Evaluación cronológica independiente</strong><p>Últimos resultados maduros, separación temporal 70/30 y baselines estimados únicamente con el segmento de entrenamiento.</p></div></div>
+    <div className="prediction-toolbar"><div><span className="eyebrow">MODEL QUALITY LAB</span><p>ECE classwise, Brier multiclass, Log-loss y confiabilidad por clase.</p></div><button onClick={onRefresh} disabled={loading}><RefreshCw size={14}/> Actualizar evaluación</button></div>
+    {loading && <div className="surface empty-state"><Activity size={25}/><h2>Calculando métricas</h2></div>}
+    {error && <div className="error-banner"><CircleAlert size={17}/><span>{error}</span></div>}
+    {data && <><div className="metric-grid compact"><Metric label="VENTANA" value={String(data.window)} detail="Máximo de snapshots" icon={<Database size={17}/>}/><Metric label="MÍNIMO" value={String(data.minimum_samples)} detail="Para evaluación temporal" icon={<ShieldCheck size={17}/>}/><Metric label="SPLIT" value="70 / 30" detail="Cronológico, sin shuffle" icon={<Clock3 size={17}/>}/><Metric label="MÉTRICAS" value="4" detail="Accuracy · Brier · Log-loss · ECE" icon={<Gauge size={17}/>}/></div>
+    <div className="prediction-grid">{Object.entries(data.horizons).map(([horizon, item]) => <section className="surface prediction-card" key={horizon}>
+      <div className="prediction-card-head"><div><span>HORIZONTE</span><h2>{horizon}</h2></div><span className={"pill " + (item.status === "evaluated" ? "success" : "neutral")}>{item.status === "evaluated" ? "Evaluado" : "Recolectando"}</span></div>
+      {item.model ? <>
+        <div className="prediction-summary"><span>Holdout cronológico</span><strong>{item.validation_samples}</strong><small>{item.train_samples} train / {item.validation_samples} test · {item.total_samples} total</small></div>
+        <div className="prediction-metrics"><div><span>Accuracy</span><b>{pct(item.model.accuracy)}</b></div><div><span>Log-loss</span><b>{score(item.model.log_loss)}</b></div><div><span>Brier</span><b>{score(item.model.brier)}</b></div><div><span>ECE</span><b>{score(item.model.ece)}</b></div><div><span>Confianza media</span><b>{pct(item.model.mean_confidence)}</b></div></div>
+        <h3 className="eyebrow">BASELINES · MISMO HOLDOUT</h3>
+        <div className="prediction-metrics">{Object.entries(item.baselines ?? {}).map(([name, baseline]) => <div key={name}><span>{name === "uniform" ? "Uniforme" : "Prior de train"} · Log-loss</span><b>{score(baseline.log_loss)}</b></div>)}</div>
+        <h3 className="eyebrow">RELIABILITY · PROBABILIDAD VS FRECUENCIA OBSERVADA</h3>
+        <div className="reliability-list">{item.model.reliability.map((bin) => <div className="reliability-row" key={bin.class_name + bin.bin}><span>{bin.class_name} · {Math.round(bin.mean_probability * 100)}%</span><div className="probability-track"><i style={{ width: pct(bin.observed_frequency) }}/></div><b>{pct(bin.observed_frequency)}</b><small>n={bin.count}</small></div>)}</div>
+        <h3 className="eyebrow">MÉTRICAS POR RÉGIMEN · HOLDOUT</h3>
+        <div className="prediction-metrics">{Object.entries(item.regimes ?? {}).map(([regime, metrics]) => <div key={regime}><span>{regime}</span><b>{"status" in metrics ? "N/D · " + metrics.samples : "ECE " + score(metrics.ece) + " · n=" + metrics.samples}</b></div>)}</div>
+      </> : <div className="abstention-note">Muestras maduras: {item.samples ?? 0}. Se necesitan al menos {item.minimum_samples ?? 30} para calcular evaluación.</div>}
+    </section>)}</div><p className="prediction-footnote">{data.disclaimer} ECE classwise se calcula one-vs-rest en diez bins; los bins son descriptivos y no representan intervalos de confianza.</p></>}
+  </div>;
+}
+
 function CalibrationPanel({ data, loading, error, onRefresh }: { data?: CalibrationResponse; loading: boolean; error: string | null; onRefresh: () => void }) {
   const label = (status: string) => status === "active" ? "Activa" : status === "rejected" ? "Rechazada" : "Recolectando";
   return <div className="prediction-workspace">

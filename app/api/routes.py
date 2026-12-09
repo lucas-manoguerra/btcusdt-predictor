@@ -6,8 +6,9 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Candle, IngestionStatus
+from app.db.models import Candle, ForecastSnapshot, IngestionStatus
 from app.db.session import SessionLocal, get_session
+from app.prediction.online_evaluation import evaluate_probabilities
 from app.prediction.online_service import refresh_calibration_states
 
 router = APIRouter(prefix="/v1")
@@ -156,4 +157,44 @@ async def online_calibration_status(session: AsyncSession = Depends(get_session)
             "Calibration is applied only when temporal holdout log-loss and Brier "
             "both improve. This is probability calibration, not model retraining."
         ),
+    }
+
+
+@router.get("/evaluation/online")
+async def online_evaluation(session: AsyncSession = Depends(get_session)):
+    """Chronological online evaluation with uniform and training-prior baselines."""
+    horizons = {}
+    for horizon in ("5m", "15m", "1h", "4h", "24h"):
+        rows = (
+            await session.execute(
+                select(ForecastSnapshot)
+                .where(
+                    ForecastSnapshot.horizon == horizon,
+                    ForecastSnapshot.outcome_class.is_not(None),
+                )
+                .order_by(ForecastSnapshot.forecast_open_time.desc())
+                .limit(1000)
+            )
+        ).scalars().all()
+        rows.reverse()
+        if rows:
+            latest_version = rows[-1].model_version
+            rows = [row for row in rows if row.model_version == latest_version]
+        evaluation = evaluate_probabilities(
+            [json.loads(row.probabilities_json) for row in rows],
+            [row.outcome_class for row in rows],
+            [row.regime for row in rows],
+        ) if rows else {"status": "insufficient_data", "samples": 0, "minimum_samples": 30}
+        horizons[horizon] = {
+            "model_version": rows[-1].model_version if rows else None,
+            **evaluation,
+        }
+    return {
+        "status": "experimental",
+        "window": 1000,
+        "minimum_samples": 30,
+        "method": "chronological_70_30",
+        "metrics": ["accuracy", "log_loss", "multiclass_brier", "classwise_ece"],
+        "horizons": horizons,
+        "disclaimer": "Descriptive evaluation only. Baseline priors use training segment only. No model selection or trading signal.",
     }

@@ -70,3 +70,21 @@ export type CalibrationResponse = {
   horizons: Record<PredictionHorizon, CalibrationHorizon>;
   disclaimer: string;
 };
+
+export type OnlineScore = {
+  samples: number; accuracy: number; log_loss: number; brier: number; ece: number;
+  mean_confidence: number; class_distribution: Record<string, number>;
+  reliability: { class_name: string; bin: number; count: number; mean_probability: number; observed_frequency: number }[];
+};
+export type OnlineEvaluationHorizon = {
+  model_version: string | null; status: string; samples?: number; minimum_samples?: number;
+  total_samples?: number; train_samples?: number; validation_samples?: number;
+  split_policy?: string; model?: OnlineScore;
+  baselines?: Record<string, OnlineScore>;
+  regimes?: Record<string, OnlineScore | { status: string; samples: number; minimum_samples: number }>;
+};
+export type OnlineEvaluationResponse = {
+  status: string; window: number; minimum_samples: number; method: string;
+  metrics: string[]; horizons: Record<PredictionHorizon, OnlineEvaluationHorizon>;
+  disclaimer: string;
+};

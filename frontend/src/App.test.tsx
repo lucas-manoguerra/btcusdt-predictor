@@ -26,6 +26,17 @@ function mockApi() {
     if (url.includes("/ingestion")) return new Response(JSON.stringify([source]));
     if (url.includes("/candles")) return new Response(JSON.stringify([candle]));
     if (url.includes("/predictions")) return new Response(JSON.stringify(predictionPayload));
+    if (url.includes("/evaluation/online")) return new Response(JSON.stringify({
+      status: "experimental", window: 1000, minimum_samples: 30, method: "chronological_70_30",
+      metrics: ["accuracy", "log_loss", "brier", "ece"],
+      horizons: Object.fromEntries(["5m", "15m", "1h", "4h", "24h"].map((horizon) => [horizon, {
+        status: "evaluated", total_samples: 100, train_samples: 70, validation_samples: 30,
+        model: { samples: 30, accuracy: 0.6, log_loss: 0.9, brier: 0.5, ece: 0.08, mean_confidence: 0.65, class_distribution: { bearish: 0.2, neutral: 0.6, bullish: 0.2 }, reliability: [{ class_name: "neutral", bin: 6, count: 18, mean_probability: 0.65, observed_frequency: 0.6 }] },
+        baselines: { uniform: { log_loss: 1.1 }, training_class_prior: { log_loss: 0.95 } },
+        regimes: { trending: { status: "insufficient_data", samples: 10, minimum_samples: 30 } },
+      }])),
+      disclaimer: "Experimental evaluation",
+    }));
     if (url.includes("/calibration")) return new Response(JSON.stringify({
       status: "experimental", method: "temperature_scaling", minimum_samples: 100,
       rolling_window: 1000, validation_policy: "chronological_70_30",
@@ -89,9 +100,22 @@ describe("online calibration workspace", () => {
   it("shows maturity and temporal validation for each horizon", async () => {
     const fetchMock = mockApi();
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: /online/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Online calibration" }));
     expect(await screen.findByText("OUTCOME TRACKING")).toBeInTheDocument();
     expect((await screen.findAllByText("12")).length).toBe(5);
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/calibration", undefined);
+  });
+});
+
+
+describe("online evaluation workspace", () => {
+  it("renders holdout metrics, baselines and reliability bins", async () => {
+    const fetchMock = mockApi();
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: /evaluación online/i }));
+    expect(await screen.findByText("MODEL QUALITY LAB")).toBeInTheDocument();
+    expect((await screen.findAllByText("0.0800")).length).toBe(5);
+    expect((await screen.findAllByText("Uniforme · Log-loss")).length).toBe(5);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/evaluation/online", undefined);
   });
 });

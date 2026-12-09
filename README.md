@@ -289,3 +289,13 @@ recuento por régimen y compara los últimos 50 resultados maduros con los 50 an
 Solo informa drift cuando log-loss y Brier empeoran ambos más de 20%, con al menos 30
 observaciones por bloque. Es una alerta diagnóstica, no una orden de reentrenamiento ni
 una señal operativa. La calibración continúa siendo global por horizonte y versión.
+
+
+### Evaluación online por horizonte y régimen
+
+El endpoint GET /v1/evaluation/online evalúa hasta 1000 snapshots maduros de la versión
+más reciente del modelo, en orden temporal y con split 70/30 sin shuffle. Reporta accuracy,
+log-loss, Brier multiclass, ECE classwise one-vs-rest y bins de confiabilidad. Compara contra
+un baseline uniforme y otro de prior de clases estimado exclusivamente en el 70% de entrenamiento.
+Desglosa métricas por régimen solo cuando el holdout del segmento alcanza 30 observaciones.
+Esta evaluación es descriptiva: no selecciona modelos, no modifica calibración ni activa señales.
