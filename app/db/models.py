@@ -85,6 +85,7 @@ class ForecastSnapshot(Base):
     reference_close: Mapped[Decimal] = mapped_column(Numeric(24, 10), nullable=False)
     neutral_band: Mapped[float] = mapped_column(nullable=False)
     probabilities_json: Mapped[str] = mapped_column(Text, nullable=False)
+    regime: Mapped[str] = mapped_column(String(24), nullable=False, default="unknown")
     outcome_class: Mapped[int | None] = mapped_column()
     outcome_return: Mapped[float | None] = mapped_column()
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

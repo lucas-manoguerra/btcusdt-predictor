@@ -277,3 +277,15 @@ Los resultados JSON se guardan en models/evaluations/ (directorio excluido de Gi
 ### Stream de mercado y calibración online
 
 El motor online captura snapshots inmutables cada 30 segundos (una observación por vela cerrada y horizonte), resuelve outcomes cuando existe la vela futura exacta y está cerrada, y evalúa temperature scaling por horizonte y versión del modelo. Requiere 100 outcomes maduros y solo activa el calibrador si mejora simultáneamente log-loss (al menos 0.5%) y Brier en el 30% cronológico de validación. No reentrena LightGBM y mantiene las probabilidades raw si no supera el control. Dashboard: Online calibration. Detalles en docs/online-calibration.md.
+
+
+### Regímenes de mercado y concept drift
+
+Cada snapshot conserva el régimen calculado en el instante de inferencia usando únicamente
+los últimos 48 retornos logarítmicos cerrados: volatilidad alta, tendencia o rango. Los
+snapshots históricos anteriores a esta función quedan etiquetados como unknown; no se
+reconstruyen retrospectivamente con información futura. La API de calibración expone el
+recuento por régimen y compara los últimos 50 resultados maduros con los 50 anteriores.
+Solo informa drift cuando log-loss y Brier empeoran ambos más de 20%, con al menos 30
+observaciones por bloque. Es una alerta diagnóstica, no una orden de reentrenamiento ni
+una señal operativa. La calibración continúa siendo global por horizonte y versión.

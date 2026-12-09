@@ -17,6 +17,7 @@ from app.prediction.scheduler import online_learning_loop
 async def lifespan(_: FastAPI):
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+        await connection.execute(text("ALTER TABLE forecast_snapshots ADD COLUMN IF NOT EXISTS regime VARCHAR(24) NOT NULL DEFAULT 'unknown'"))
     scheduler = asyncio.create_task(online_learning_loop(), name="online-learning")
     try:
         yield

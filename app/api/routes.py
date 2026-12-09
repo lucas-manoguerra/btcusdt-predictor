@@ -149,6 +149,8 @@ async def online_calibration_status(session: AsyncSession = Depends(get_session)
         "minimum_samples": 100,
         "rolling_window": 1000,
         "validation_policy": "chronological_70_30",
+        "regime_method": "trailing_48_log_returns_directional_efficiency_and_realized_volatility",
+        "drift_policy": "last_50_vs_previous_50; minimum_30_each; both_log_loss_and_brier_degrade_over_20_percent",
         "horizons": states,
         "disclaimer": (
             "Calibration is applied only when temporal holdout log-loss and Brier "

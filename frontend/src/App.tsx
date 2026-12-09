@@ -144,8 +144,9 @@ function CalibrationPanel({ data, loading, error, onRefresh }: { data?: Calibrat
       <div className="prediction-card-head"><div><span>HORIZONTE</span><h2>{horizon}</h2></div><span className={"pill " + (item.status === "active" ? "success" : item.status === "rejected" ? "danger" : "neutral")}>{label(item.status)}</span></div>
       <div className="prediction-summary"><span>Pron��sticos maduros</span><strong>{item.matured_samples}</strong><small>{item.train_samples ?? 0} train / {item.validation_samples ?? 0} validation</small></div>
       <div className="prediction-metrics"><div><span>Temperatura</span><b>{item.temperature?.toFixed(3) ?? "1.000"}</b></div><div><span>Log-loss raw</span><b>{item.raw_log_loss?.toFixed(4) ?? "N/D"}</b></div><div><span>Log-loss calibrado</span><b>{item.calibrated_log_loss?.toFixed(4) ?? "N/D"}</b></div><div><span>Brier raw</span><b>{item.raw_brier?.toFixed(4) ?? "N/D"}</b></div><div><span>Brier calibrado</span><b>{item.calibrated_brier?.toFixed(4) ?? "N/D"}</b></div></div>
-      <div className="abstention-note">{item.reason ?? "Esperando suficiente historial de resultados."}</div>
-    </section>)}</div><p className="prediction-footnote">{data.disclaimer}</p></>}
+      <div className="prediction-metrics"><div><span>Régimen dominante</span><b>{Object.entries(item.regime_counts ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "N/D"}</b></div><div><span>Regímenes observados</span><b>{Object.keys(item.regime_counts ?? {}).length}</b></div><div><span>Drift</span><b className={item.drift?.status === "drift_detected" ? "negative" : ""}>{item.drift?.status === "drift_detected" ? "Detectado" : item.drift?.status === "stable" ? "Estable" : "Sin datos"}</b></div><div><span>Log-loss reciente</span><b>{item.drift?.recent_log_loss?.toFixed(4) ?? "N/D"}</b></div><div><span>Log-loss baseline</span><b>{item.drift?.baseline_log_loss?.toFixed(4) ?? "N/D"}</b></div></div>
+      <div className="abstention-note">{item.reason ?? "Esperando suficiente historial de resultados."} · Régimen calculado causalmente en el origen del pronóstico.</div>
+    </section>)}</div><p className="prediction-footnote">Drift se marca solo si log-loss y Brier recientes empeoran más de 20% frente al bloque previo (mínimo 30 por bloque). No implica reentrenamiento automático. {data.disclaimer}</p></>}
   </div>;
 }
 

@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db.models import Candle, ForecastSnapshot, OnlineCalibrationState
 from app.prediction.labels import HORIZON_BARS
 from app.prediction.online_calibration import evaluate_temperature
+from app.prediction.regime import classify_regime
 
 HORIZON_MIN_BARS = {"5m": 1, "15m": 3, "1h": 12, "4h": 48, "24h": 288}
 NEUTRAL_FLOOR = 0.0005
@@ -59,6 +60,7 @@ async def persist_forecasts(session, latest_rows, predictions: list[dict]) -> No
                 forecast_open_time=latest.open_time,
                 reference_close=float(latest.close),
                 neutral_band=_neutral_band(closes, bars),
+                regime=classify_regime(closes),
                 probabilities_json=json.dumps(
                     [
                         prediction["raw_probabilities"][name]
@@ -163,6 +165,10 @@ async def refresh_calibration_states(session) -> dict[str, dict]:
                 OnlineCalibrationState.model_version == model_version,
             )
         )
+        regime_counts = {}
+        for item in snapshots:
+            regime_counts[item.regime] = regime_counts.get(item.regime, 0) + 1
+        drift = _rolling_drift(snapshots)
         if len(snapshots) < 100:
             if state is None:
                 state = OnlineCalibrationState(
@@ -174,7 +180,7 @@ async def refresh_calibration_states(session) -> dict[str, dict]:
                 session.add(state)
             state.status = "collecting"
             state.sample_count = len(snapshots)
-            result[horizon] = {"status": "collecting", "matured_samples": len(snapshots)}
+            result[horizon] = {"status": "collecting", "matured_samples": len(snapshots), "regime_counts": regime_counts, "drift": drift}
             continue
         probabilities = np.asarray(
             [json.loads(item.probabilities_json) for item in snapshots], dtype=float
@@ -211,6 +217,8 @@ async def refresh_calibration_states(session) -> dict[str, dict]:
             "raw_brier": state.raw_brier,
             "calibrated_brier": state.calibrated_brier,
             "reason": state.reason,
+            "regime_counts": regime_counts,
+            "drift": drift,
         }
     await session.commit()
     return result
@@ -223,3 +231,37 @@ async def get_calibration_state(session, horizon: str, model_version: str):
             OnlineCalibrationState.model_version == model_version,
         )
     )
+
+
+def _rolling_drift(snapshots: list[ForecastSnapshot]) -> dict:
+    """Compare recent outcomes with the immediately preceding chronological block."""
+    if len(snapshots) < 60:
+        return {"status": "insufficient_data", "recent_samples": 0, "baseline_samples": 0}
+    probabilities = np.asarray([json.loads(item.probabilities_json) for item in snapshots], dtype=float)
+    labels = np.asarray([item.outcome_class for item in snapshots], dtype=int)
+
+    def scores(probs, targets):
+        clipped = np.clip(probs, 1e-12, 1.0)
+        log_loss = float(-np.log(clipped[np.arange(len(targets)), targets]).mean())
+        one_hot = np.eye(3)[targets]
+        brier = float(np.square(probs - one_hot).sum(axis=1).mean())
+        return log_loss, brier
+
+    baseline_p, recent_p = probabilities[-100:-50], probabilities[-50:]
+    baseline_y, recent_y = labels[-100:-50], labels[-50:]
+    if len(baseline_y) < 30 or len(recent_y) < 30:
+        return {"status": "insufficient_data", "recent_samples": len(recent_y), "baseline_samples": len(baseline_y)}
+    baseline_loss, baseline_brier = scores(baseline_p, baseline_y)
+    recent_loss, recent_brier = scores(recent_p, recent_y)
+    loss_degraded = recent_loss > baseline_loss * 1.20
+    brier_degraded = recent_brier > baseline_brier * 1.20
+    status = "drift_detected" if loss_degraded and brier_degraded else "stable"
+    return {
+        "status": status,
+        "recent_samples": len(recent_y),
+        "baseline_samples": len(baseline_y),
+        "baseline_log_loss": baseline_loss,
+        "recent_log_loss": recent_loss,
+        "baseline_brier": baseline_brier,
+        "recent_brier": recent_brier,
+    }

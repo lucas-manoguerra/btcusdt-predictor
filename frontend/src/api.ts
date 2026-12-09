@@ -56,6 +56,8 @@ export type CalibrationHorizon = {
   raw_brier?: number;
   calibrated_brier?: number;
   reason?: string;
+  regime_counts?: Record<string, number>;
+  drift?: { status: string; recent_samples: number; baseline_samples: number; baseline_log_loss?: number; recent_log_loss?: number; baseline_brier?: number; recent_brier?: number };
 };
 export type CalibrationResponse = {
   status: string;
@@ -63,6 +65,8 @@ export type CalibrationResponse = {
   minimum_samples: number;
   rolling_window: number;
   validation_policy: string;
+  regime_method: string;
+  drift_policy: string;
   horizons: Record<PredictionHorizon, CalibrationHorizon>;
   disclaimer: string;
 };
