@@ -9,6 +9,7 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+from sklearn.dummy import DummyClassifier
 from sklearn.metrics import (
     accuracy_score,
     balanced_accuracy_score,
@@ -133,6 +134,27 @@ def train_one(dataset_path: Path, horizon: str, output_dir: Path) -> dict:
 
     probabilities = model.predict_proba(test[feature_columns])
     predictions = probabilities.argmax(axis=1)
+
+    # A train-only majority-class baseline makes the model's incremental value
+    # explicit and avoids comparing against a baseline fitted on test data.
+    majority = DummyClassifier(strategy="most_frequent")
+    majority.fit(train[feature_columns], y_train)
+    majority_probabilities = majority.predict_proba(test[feature_columns])
+    majority_predictions = majority.predict(test[feature_columns])
+    majority_metrics = {
+        "accuracy": float(accuracy_score(y_test, majority_predictions)),
+        "balanced_accuracy": float(balanced_accuracy_score(y_test, majority_predictions)),
+        "macro_f1": float(
+            f1_score(y_test, majority_predictions, average="macro", zero_division=0)
+        ),
+        "multiclass_log_loss": float(
+            log_loss(y_test, majority_probabilities, labels=[0, 1, 2])
+        ),
+        "multiclass_brier": multiclass_brier_score(
+            y_test.to_numpy(), majority_probabilities
+        ),
+        "predicted_class": int(majority_predictions[0]),
+    }
     metrics = {
         "rows_total": int(len(usable)),
         "rows_train": int(len(train)),
@@ -150,6 +172,9 @@ def train_one(dataset_path: Path, horizon: str, output_dir: Path) -> dict:
             target_names=["bearish", "neutral", "bullish"],
             output_dict=True, zero_division=0,
         ),
+        "majority_baseline": majority_metrics,
+        "accuracy_delta_vs_majority": float(accuracy_score(y_test, predictions)) - majority_metrics["accuracy"],
+        "balanced_accuracy_delta_vs_majority": float(balanced_accuracy_score(y_test, predictions)) - majority_metrics["balanced_accuracy"],
         "test_class_distribution": {
             str(ID_TO_CLASS[key]): int(value)
             for key, value in y_test.value_counts().sort_index().items()
