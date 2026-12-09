@@ -81,3 +81,14 @@ La disponibilidad de símbolos, mercados y métodos depende de cada exchange y d
 
 ## Estado del proyecto
 Fundación de ingesta en desarrollo. Todavía no hay modelos entrenados ni predicciones operativas. La conexión real de Bitunix futures y el comportamiento continuo de cada colector deben verificarse en ejecución con la base de datos disponible.
+
+## Features y etiquetas (base 5m)
+El módulo `app/features/engineering.py` calcula variables causales sobre velas cerradas: retornos logarítmicos, gaps de EMA, RSI, ATR relativo, volatilidad realizada, volumen relativo y estructura de vela. Los períodos de calentamiento quedan como NaN; no se rellenan con información futura.
+
+El módulo `app/prediction/labels.py` genera objetivos `-1/0/1` para 5m, 15m, 1h, 4h y 24h (1, 3, 12, 48 y 288 velas de 5m). La banda neutral combina un mínimo de 5 puntos básicos con volatilidad histórica trailing. Las filas sin precio futuro disponible quedan sin etiqueta.
+
+Pruebas:
+```powershell
+uv run ruff check app tests scripts
+uv run pytest -q
+```

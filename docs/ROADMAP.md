@@ -14,10 +14,13 @@
 - [ ] Order book and trades ingestion
 
 ## Phase 2 — Quantitative baseline
-- [ ] Multi-exchange normalization and data quality checks
-- [ ] Features: returns, realized volatility, ATR, RSI, EMA, relative volume, spread and cross-exchange dispersion
-- [ ] Labels for 5m, 15m, 1h, 4h and 24h with volatility-aware neutral bands
+- [x] Causal OHLCV feature engineering (returns, EMA, RSI, ATR, realized volatility, relative volume, candle structure)
+- [x] Direction labels for 5m, 15m, 1h, 4h and 24h from a 5m base series
+- [x] Volatility-aware neutral band and unavailable-future masking
+- [ ] Multi-exchange normalization, spread and cross-exchange dispersion
+- [ ] Feature/label dataset builder from persisted candles
 - [ ] LightGBM baseline and walk-forward evaluation
+- [ ] Probability calibration and class-imbalance analysis
 
 ## Phase 3 — Context and agent simulation
 - [ ] News/social ingestion with source attribution and terms-of-service compliance
