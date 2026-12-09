@@ -61,6 +61,22 @@ Variables principales en `.env`:
 - `COLLECTOR_INITIAL_LOOKBACK_DAYS`: profundidad histórica inicial.
 - `COLLECTOR_MAX_PAGES_PER_CYCLE`: páginas procesadas por timeframe en cada ciclo.
 
+### Backfill historico puntual
+
+El colector continuo mantiene las velas recientes; para ampliar el historico de un mercado
+que ya tiene datos se ofrece un backfill paginado e idempotente. Ejemplo para cargar 180 dias
+de Binance spot BTC/USDT en velas de 5 minutos desde Windows (con PostgreSQL levantado):
+
+```powershell
+$env:DATABASE_URL="postgresql+asyncpg://predictor:predictor@localhost:5432/predictor"
+uv run python -m app.ingestion.backfill --exchange binance --market-type spot --timeframe 5m --lookback-days 180 --batch-limit 1000
+```
+
+El limite maximo por pagina es 1000 velas. El proceso avanza desde la fecha inicial hasta
+el presente y usa upsert, por lo que puede repetirse sin duplicar registros. Para construir
+el Parquet actualizado, ejecutar despues app.datasets.build. La profundidad disponible
+depende del exchange y del mercado; no todas las combinaciones soportan el mismo historico.
+
 ### Bitunix
 El adaptador de futuros usa la API pública oficial de Bitunix, no requiere claves para consultar velas y pagina el histórico hacia atrás mediante `endTime`. La documentación de futuros expone `baseVol`, que se utiliza como volumen base. El adaptador spot queda pendiente de una fuente de volumen verificable; el colector registra esa limitación en `/v1/system/ingestion` en lugar de inventar volumen.
 
@@ -80,7 +96,7 @@ La disponibilidad de símbolos, mercados y métodos depende de cada exchange y d
 - Validar con walk-forward y medir fees, spread y slippage antes de paper trading.
 
 ## Estado del proyecto
-Fundación de ingesta en desarrollo. Todavía no hay modelos entrenados ni predicciones operativas. La conexión real de Bitunix futures y el comportamiento continuo de cada colector deben verificarse en ejecución con la base de datos disponible.
+La ingesta de Binance spot BTC/USDT 5m dispone de 180 dias de historico continuo (51.839 velas verificadas, sin huecos en la grilla). Se han entrenado baselines LightGBM y ejecutado evaluaciones walk-forward para los cinco horizontes. Los resultados siguen siendo exploratorios: la balanced accuracy mejora modestamente frente al baseline mayoritario, pero la accuracy global es inferior y todavia no hay predicciones operativas ni estrategia validada. Otras combinaciones de exchange/mercado requieren verificacion individual.
 
 ## Features y etiquetas (base 5m)
 El módulo `app/features/engineering.py` calcula variables causales sobre velas cerradas: retornos logarítmicos, gaps de EMA, RSI, ATR relativo, volatilidad realizada, volumen relativo y estructura de vela. Los períodos de calentamiento quedan como NaN; no se rellenan con información futura.
@@ -116,5 +132,13 @@ Los horizontes disponibles son `5m`, `15m`, `1h`, `4h` y `24h`. Cada modelo se g
 El constructor reindexa las velas en una grilla estricta de 5 minutos. Los intervalos faltantes permanecen como NaN y se excluyen las muestras cuyo lookback de 50 velas o ventana futura tenga huecos. No se rellenan precios sintéticos.
 
 La partición es cronológica 70/15/15 con purga del número de velas del horizonte entre segmentos. El conjunto de prueba no participa en early stopping. Se reportan accuracy, balanced accuracy, macro-F1, log-loss multiclase y Brier multiclase. Esto es un baseline experimental, no una señal de trading validada.
+
+Explorar etiquetas y evaluar con ventanas cronologicas:
+```powershell
+uv run python -m app.models.label_sensitivity --dataset data/processed/binance_spot_BTCUSDT_5m.parquet
+uv run python -m app.models.evaluate_walk_forward --dataset data/processed/binance_spot_BTCUSDT_5m.parquet --horizon 1h
+```
+
+La evaluacion walk-forward usa cuatro ventanas de prueba, entrenamiento expansivo y purga por horizonte. Los artefactos y resultados locales se guardan en models/artifacts/ y models/evaluations/, excluidos de Git.
 
 Docker también instala las dependencias con uv a partir de `uv.lock`.
