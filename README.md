@@ -49,7 +49,8 @@ Health: http://localhost:8000/health
 ## Endpoints
 - `GET /v1/predictions`: probabilidades experimentales de los cinco horizontes con LightGBM (Binance Spot BTC/USDT, input 5m), métricas de test y estado de calibración/abstención.
 - `GET /health`: estado de la API y conectividad con PostgreSQL.
-- `GET /v1/market/candles`: consulta velas por sÃ­mbolo, timeframe, exchange y mercado.
+- GET /v1/market/candles: consulta velas OHLCV por símbolo, timeframe, exchange y mercado.
+- GET /v1/market/stream: Server-Sent Events para actualizaciones intravela OHLCV.
 - `GET /v1/system/ingestion`: Ãºltimo estado, errores y timestamp de ingesta por fuente.
 
 Ejemplo:
@@ -94,7 +95,7 @@ El adaptador de futuros usa la API pÃºblica oficial de Bitunix, no requiere cl
 La disponibilidad de sÃ­mbolos, mercados y mÃ©todos depende de cada exchange y de la versiÃ³n de CCXT. Ejecuta `uv run python -m scripts.check_exchange_markets` para comprobar conectividad y disponibilidad.
 
 ## Calidad de datos y modelado
-- Solo se almacenan velas cerradas.
+- El colector actualiza por upsert la vela en formación para visualizar OHLCV intravela; el backfill histórico sigue usando velas cerradas. El endpoint predictivo filtra explícitamente velas cerradas para evitar fuga de información.
 - Clave Ãºnica por exchange, mercado, sÃ­mbolo, timeframe y apertura.
 - Los conflictos se resuelven con upsert.
 - Se conservan hora de cierre de fuente y hora de recepciÃ³n.
@@ -271,3 +272,7 @@ uv run python -m app.models.label_validation_sweep --dataset data/processed/bina
 
 El protocolo, métricas y limitaciones se documentan en [docs/label-validation-sweep.md](docs/label-validation-sweep.md).
 Los resultados JSON se guardan en models/evaluations/ (directorio excluido de Git).
+
+### Stream de mercado y calibración online
+
+El gráfico recibe actualizaciones incrementales por Server-Sent Events. La vela en formación se actualiza según la frecuencia del colector (20 segundos por defecto); todavía no es un feed tick-by-tick nativo del exchange. La calibración online permanece desactivada hasta registrar predicciones inmutables, outcomes maduros y la política exacta de etiquetas usada al entrenar.

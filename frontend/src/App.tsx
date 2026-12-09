@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity, ArrowDownRight, ArrowUpRight, BrainCircuit, Cable, ChartCandlestick,
@@ -24,6 +24,7 @@ export default function App() {
   const [timeframe, setTimeframe] = useState("5m");
   const [exchange, setExchange] = useState("binance");
   const [overlays, setOverlays] = useState({ ema20: true, ema50: true, bollinger: false });
+  const [streamStatus, setStreamStatus] = useState<"connecting" | "live" | "offline">("connecting");
   const queryClient = useQueryClient();
   const health = useQuery({ queryKey: ["health"], queryFn: () => api<{ status: string }>("/health"), refetchInterval: 15_000 });
   const sources = useQuery({ queryKey: ["sources"], queryFn: () => api<Source[]>("/v1/system/ingestion"), refetchInterval: 15_000 });
@@ -32,6 +33,27 @@ export default function App() {
     queryFn: () => api<Candle[]>("/v1/market/candles?timeframe=" + timeframe + "&market_type=spot&limit=500" + (exchange ? "&exchange=" + encodeURIComponent(exchange) : "")),
     refetchInterval: 15_000, staleTime: 10_000,
   });
+  useEffect(() => {
+    if (page !== "overview" && page !== "market") return;
+    setStreamStatus("connecting");
+    const params = new URLSearchParams({
+      timeframe, exchange, market_type: "spot", symbol: "BTC/USDT",
+    });
+    const source = new EventSource("/api/v1/market/stream?" + params.toString());
+    source.addEventListener("candle", (event) => {
+      const candle = JSON.parse((event as MessageEvent<string>).data) as Candle;
+      queryClient.setQueryData<Candle[]>(["candles", timeframe, exchange], (current = []) => {
+        const last = current.at(-1);
+        if (!last || candle.open_time > last.open_time) return [...current, candle].slice(-500);
+        if (candle.open_time === last.open_time) return [...current.slice(0, -1), candle];
+        return current;
+      });
+      setStreamStatus("live");
+    });
+    source.onerror = () => setStreamStatus("offline");
+    source.onopen = () => setStreamStatus("connecting");
+    return () => source.close();
+  }, [page, timeframe, exchange, queryClient]);
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: () => api<Job[]>("/v1/system/jobs"), refetchInterval: 5_000 });
   const inventory = useQuery({ queryKey: ["inventory"], queryFn: () => api<Inventory>("/v1/system/inventory"), refetchInterval: 30_000 });
   const predictions = useQuery({ queryKey: ["predictions"], queryFn: () => api<PredictionResponse>("/v1/predictions"), enabled: page === "predictions", refetchInterval: 30_000, retry: false });
@@ -67,7 +89,7 @@ export default function App() {
       <div className="sidebar-bottom"><div className="sidebar-bottom-icon"><Server size={16}/></div><div><b>Predict Engine</b><small>Experimental · v0.2</small></div><span className="status-dot"/></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs">Workspace <ChevronRight size={13}/> <b>{title}</b></div><div className="top-actions"><span className="live-indicator"><i/> LIVE DATA</span><button className="icon-button" aria-label="Actualizar datos" onClick={() => void queryClient.invalidateQueries()}><RefreshCw size={16}/></button><div className="avatar">Q</div></div></header>
+      <header className="topbar"><div className="breadcrumbs">Workspace <ChevronRight size={13}/> <b>{title}</b></div><div className="top-actions"><span className={"live-indicator " + (streamStatus === "live" ? "stream-live" : streamStatus === "offline" ? "stream-offline" : "")}><i/> {streamStatus === "live" ? "LIVE STREAM" : streamStatus === "offline" ? "RECONNECTING" : "CONNECTING"}</span><button className="icon-button" aria-label="Actualizar datos" onClick={() => void queryClient.invalidateQueries()}><RefreshCw size={16}/></button><div className="avatar">Q</div></div></header>
       <div className="page-content">
         <div className="page-heading"><div><div className="eyebrow">QUANTITATIVE RESEARCH ENVIRONMENT</div><h1>{title}</h1><p>Centro de operaciones y experimentación del predictor.</p></div><div className="date-chip"><Clock3 size={14}/>{new Date().toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "numeric" })}</div></div>
         {health.isError && <div className="error-banner"><CircleAlert size={17}/><span>No se pudo conectar con la API. {String(health.error)}</span></div>}

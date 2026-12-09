@@ -3,7 +3,7 @@ export type Source = {
   last_candle_at: string | null; last_error: string | null; consecutive_errors: number;
 };
 export type Candle = {
-  open_time: string; open: number; high: number; low: number; close: number; volume: number;
+  open_time: string; close_time?: string; open: number; high: number; low: number; close: number; volume: number;
 };
 export type Job = { id: string; task: string; status: string; started_at: string; exit_code?: number | null };
 export type Asset = { name: string; size_bytes: number; modified_at: string; type: string };

@@ -29,6 +29,7 @@ def normalize_candle(
     raw: list[Any],
     timeframe_ms: int,
     now_ms: int,
+    allow_incomplete: bool = False,
 ) -> dict | None:
     if len(raw) < 6 or any(value is None for value in raw[:6]):
         return None
@@ -42,7 +43,7 @@ def normalize_candle(
         return None
 
     close_ms = open_ms + timeframe_ms - 1
-    if close_ms >= now_ms or min(values[:4]) <= 0 or values[4] < 0:
+    if (close_ms >= now_ms and not allow_incomplete) or min(values[:4]) <= 0 or values[4] < 0:
         return None
     if values[1] < max(values[0], values[2], values[3]):
         return None
@@ -61,7 +62,7 @@ def normalize_candle(
         "low": values[2],
         "close": values[3],
         "volume": values[4],
-        "source_timestamp": utc_from_ms(close_ms),
+        "source_timestamp": utc_from_ms(min(close_ms, now_ms)),
         "collected_at": datetime.now(timezone.utc),
     }
 
@@ -201,7 +202,7 @@ async def collect_bitunix_timeframe(client, timeframe, semaphore):
                 if (
                     normalized := normalize_candle(
                         "bitunix", "swap", symbol, timeframe, item,
-                        timeframe_ms, now_ms,
+                        timeframe_ms, now_ms, allow_incomplete=True,
                     )
                 ) is not None
             ]
@@ -282,7 +283,10 @@ async def collect_timeframe(exchange, exchange_id, market_type, symbol, timefram
                     )).timestamp() * 1000
                 )
             else:
-                since_ms = int(cursor.timestamp() * 1000) + timeframe_ms
+                since_ms = max(
+                    int(cursor.timestamp() * 1000) - timeframe_ms,
+                    int(datetime.now(timezone.utc).timestamp() * 1000) - timeframe_ms,
+                )
 
             total_saved = 0
             for _ in range(settings.collector_max_pages_per_cycle):
@@ -296,7 +300,7 @@ async def collect_timeframe(exchange, exchange_id, market_type, symbol, timefram
                     if (
                         normalized := normalize_candle(
                             exchange_id, market_type, symbol, timeframe,
-                            item, timeframe_ms, now_ms,
+                            item, timeframe_ms, now_ms, allow_incomplete=True,
                         )
                     ) is not None
                 ]

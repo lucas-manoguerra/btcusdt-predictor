@@ -16,3 +16,5 @@
 .fatal-error{min-height:100vh;display:grid;place-items:center;padding:24px;background:#080d15;color:#e7edf6}.fatal-error-card{width:min(620px,100%);padding:28px;border:1px solid #6c3d48;border-radius:12px;background:#101925}.fatal-error-card>strong{color:#f09aa0;font-size:10px;letter-spacing:1.5px}.fatal-error-card h1{font-size:22px}.fatal-error-card p{color:#aab8ca;line-height:1.6}.fatal-error-card pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:7px;background:#080d15;color:#f1a0a4;font-size:12px}.fatal-error-card button{padding:9px 13px;border:1px solid #327361;border-radius:6px;background:#173b34;color:#75e2c1}
 
 .chart-pane-label{position:absolute;left:9px;z-index:2;display:flex;align-items:center;gap:9px;padding:3px 6px;border-radius:4px;background:#101925d9;color:#c2d0e0;font-size:9px;font-weight:700;letter-spacing:.6px;pointer-events:none}.chart-pane-label span{color:#71839a;font-size:8px;font-weight:400;letter-spacing:0}
+.live-indicator.stream-live i{background:#4bd5a8;box-shadow:0 0 0 3px #4bd5a822}
+.live-indicator.stream-offline i{background:#e4a45f;box-shadow:0 0 0 3px #e4a45f22}
