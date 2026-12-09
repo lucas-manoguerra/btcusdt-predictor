@@ -31,7 +31,11 @@ describe("calculateIndicators", () => {
   it("calculates RSI boundaries for a continuously rising market", () => {
     expect(calculateIndicators(candles(30, (i) => 100 + i)).rsi14).toBe(100);
   });
-  it("aligns MACD, signal and histogram timestamps after their warm-up", () => {
+  it("deduplicates timestamps before building indicator series", () => {
+    const input = candles(60, (i) => 100 + i);
+    const duplicate = { ...input[0], close: 999, high: 1001 };
+    expect(calculateIndicators([...input, duplicate])).toEqual(calculateIndicators(input));
+  });  it("aligns MACD, signal and histogram timestamps after their warm-up", () => {
     const result = calculateIndicators(candles(80, (i) => 100 + Math.sin(i / 3) * 4 + i * 0.2));
     expect(result.macd.length).toBeGreaterThan(result.macdSignal.length);
     expect(result.macdSignal).toHaveLength(result.macdHistogram.length);

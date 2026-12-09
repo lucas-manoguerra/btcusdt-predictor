@@ -3,43 +3,97 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarketChart } from "./MarketChart";
 import type { Candle } from "./api";
 
-const { createChartMock, setCandles, setVolume, fitContent, removeChart } = vi.hoisted(() => ({
-  createChartMock: vi.fn(), setCandles: vi.fn(), setVolume: vi.fn(), fitContent: vi.fn(), removeChart: vi.fn(),
+const mocks = vi.hoisted(() => ({
+  createChart: vi.fn(),
+  fitContent: vi.fn(),
+  remove: vi.fn(),
+  addPane: vi.fn(),
+  addSeries: vi.fn(),
+  series: [] as Array<{
+    setData: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    applyOptions: ReturnType<typeof vi.fn>;
+    createPriceLine: ReturnType<typeof vi.fn>;
+    priceScale: () => { applyOptions: ReturnType<typeof vi.fn> };
+  }>,
 }));
+
 vi.mock("lightweight-charts", () => ({
-  CandlestickSeries: {}, HistogramSeries: {}, LineSeries: {}, ColorType: { Solid: "solid" },
-  createChart: createChartMock,
+  CandlestickSeries: {},
+  HistogramSeries: {},
+  LineSeries: {},
+  ColorType: { Solid: "solid" },
+  createChart: mocks.createChart,
 }));
-class ResizeObserverMock {
-  observe = vi.fn();
-  disconnect = vi.fn();
-  constructor(_callback: ResizeObserverCallback) {}
-}
-const candle: Candle = { open_time: "2026-12-09T12:00:00Z", open: 100, high: 110, low: 90, close: 105, volume: 42 };
+
+const candle = (open_time: string, close = 105): Candle => ({
+  open_time,
+  open: 100,
+  high: Math.max(110, close),
+  low: 90,
+  close,
+  volume: 42,
+});
+
+const makeSeries = () => ({
+  setData: vi.fn(),
+  update: vi.fn(),
+  applyOptions: vi.fn(),
+  createPriceLine: vi.fn(),
+  priceScale: () => ({ applyOptions: vi.fn() }),
+});
+
 beforeEach(() => {
-  vi.stubGlobal("ResizeObserver", ResizeObserverMock);
-  createChartMock.mockReturnValue({
-    addSeries: vi.fn().mockImplementationOnce(() => ({ setData: setCandles })).mockImplementationOnce(() => ({ setData: setVolume, priceScale: () => ({ applyOptions: vi.fn() }) })).mockImplementation(() => ({ setData: vi.fn(), applyOptions: vi.fn(), createPriceLine: vi.fn() })),
-    timeScale: () => ({ fitContent, subscribeVisibleTimeRangeChange: vi.fn(), unsubscribeVisibleTimeRangeChange: vi.fn(), setVisibleRange: vi.fn() }), subscribeCrosshairMove: vi.fn(), unsubscribeCrosshairMove: vi.fn(), setCrosshairPosition: vi.fn(), clearCrosshairPosition: vi.fn(), applyOptions: vi.fn(), remove: removeChart,
+  mocks.series = Array.from({ length: 11 }, makeSeries);
+  mocks.addSeries.mockImplementation(() => mocks.series.shift());
+  mocks.addPane.mockReturnValue({ setHeight: vi.fn() });
+  mocks.createChart.mockReturnValue({
+    addPane: mocks.addPane,
+    addSeries: mocks.addSeries,
+    panes: () => [{ setHeight: vi.fn() }],
+    timeScale: () => ({ fitContent: mocks.fitContent }),
+    remove: mocks.remove,
   });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 describe("MarketChart component", () => {
-  it("creates OHLC and volume series and fits the first data range", () => {
-    render(<MarketChart data={[candle]}/>);
+  it("creates one multi-pane chart and populates OHLCV and indicator series", () => {
+    render(<MarketChart data={[candle("2026-12-09T12:00:00Z")]}/>);
     expect(screen.getByTestId("market-chart")).toBeInTheDocument();
-    expect(createChartMock).toHaveBeenCalledTimes(3);
-    expect(createChartMock.mock.results[0].value.subscribeCrosshairMove).toHaveBeenCalledTimes(3);
-    expect(setCandles).toHaveBeenCalledWith([expect.objectContaining({ open: 100, high: 110, low: 90, close: 105 })]);
-    expect(setVolume).toHaveBeenCalledWith([expect.objectContaining({ value: 42 })]);
-    expect(fitContent).toHaveBeenCalledOnce();
-    expect(screen.getByRole("link", { name: /TradingView Lightweight Charts/i })).toHaveAttribute("href", "https://www.tradingview.com/");
+    expect(mocks.createChart).toHaveBeenCalledOnce();
+    expect(mocks.createChart).toHaveBeenCalledWith(
+      expect.any(HTMLDivElement),
+      expect.objectContaining({ autoSize: true, layout: expect.objectContaining({ attributionLogo: true }) }),
+    );
+    expect(mocks.addPane).toHaveBeenCalledTimes(2);
+    expect(mocks.addSeries).toHaveBeenCalledTimes(11);
+    expect(mocks.addSeries).toHaveBeenNthCalledWith(8, expect.anything(), expect.anything(), 1);
+    expect(mocks.addSeries).toHaveBeenNthCalledWith(9, expect.anything(), expect.anything(), 2);
+    expect(mocks.fitContent).toHaveBeenCalledOnce();
+    expect(screen.getByRole("link", { name: /TradingView Lightweight Charts/i }))
+      .toHaveAttribute("href", "https://www.tradingview.com/");
   });
+
+  it("updates the last candle incrementally when timestamps are unchanged", () => {
+    const first = candle("2026-12-09T12:00:00Z", 105);
+    const view = render(<MarketChart data={[first]}/>);
+    const candleSeries = mocks.addSeries.mock.results[0].value;
+    expect(candleSeries.setData).toHaveBeenCalledOnce();
+
+    view.rerender(<MarketChart data={[{ ...first, close: 106, high: 110 }]}/>);
+    expect(candleSeries.update).toHaveBeenCalledWith(expect.objectContaining({ close: 106 }));
+    expect(candleSeries.setData).toHaveBeenCalledOnce();
+  });
+
   it("shows an empty state and removes the chart on unmount", () => {
     const view = render(<MarketChart data={[]}/>);
     expect(screen.getByText("Esperando datos OHLCV...")).toBeInTheDocument();
     view.unmount();
-    expect(removeChart).toHaveBeenCalledTimes(3);
+    expect(mocks.remove).toHaveBeenCalledOnce();
   });
 });

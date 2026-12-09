@@ -1,4 +1,5 @@
 import type { Candle } from "./api";
+import { normalizeCandles } from "./chart-data";
 
 export type IndicatorPoint = { time: number; value: number };
 export type MarketIndicators = {
@@ -27,23 +28,26 @@ function ema(values: number[], period: number): number[] {
 }
 
 export function calculateIndicators(input: Candle[]): MarketIndicators {
-  const rows = [...input].sort((a, b) => Date.parse(a.open_time) - Date.parse(b.open_time))
-    .filter((c) => Number.isFinite(Date.parse(c.open_time)) &&
-      [c.high, c.low, c.close].every(Number.isFinite));
-  const times = rows.map((c) => Math.floor(Date.parse(c.open_time) / 1000));
-  const closes = rows.map((c) => c.close);
+  const rows = normalizeCandles(input);
+  const times = rows.map((candle) => Math.floor(Date.parse(candle.open_time) / 1000));
+  const closes = rows.map((candle) => candle.close);
+
   const toPoints = (values: number[], offset: number): IndicatorPoint[] =>
     values.map((value, index) => ({ time: times[index + offset], value }));
 
   const ema20Values = ema(closes, 20);
   const ema50Values = ema(closes, 50);
-  const upper: number[] = [], middle: number[] = [], lower: number[] = [];
+  const upper: number[] = [];
+  const middle: number[] = [];
+  const lower: number[] = [];
   for (let i = 19; i < closes.length; i++) {
     const window = closes.slice(i - 19, i + 1);
     const mean = window.reduce((sum, value) => sum + value, 0) / 20;
     const variance = window.reduce((sum, value) => sum + (value - mean) ** 2, 0) / 20;
     const deviation = Math.sqrt(variance);
-    middle.push(mean); upper.push(mean + 2 * deviation); lower.push(mean - 2 * deviation);
+    middle.push(mean);
+    upper.push(mean + 2 * deviation);
+    lower.push(mean - 2 * deviation);
   }
 
   const changes = closes.slice(1).map((value, index) => value - closes[index]);
@@ -60,8 +64,12 @@ export function calculateIndicators(input: Candle[]): MarketIndicators {
     }
   }
 
-  const trueRanges = rows.slice(1).map((c, index) =>
-    Math.max(c.high - c.low, Math.abs(c.high - rows[index].close), Math.abs(c.low - rows[index].close)));
+  const trueRanges = rows.slice(1).map((candle, index) =>
+    Math.max(
+      candle.high - candle.low,
+      Math.abs(candle.high - rows[index].close),
+      Math.abs(candle.low - rows[index].close),
+    ));
   let atr14: number | null = null;
   if (trueRanges.length >= 14) {
     atr14 = trueRanges.slice(0, 14).reduce((sum, value) => sum + value, 0) / 14;
