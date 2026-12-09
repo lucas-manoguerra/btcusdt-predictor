@@ -47,6 +47,7 @@ OpenAPI: http://localhost:8000/docs
 Health: http://localhost:8000/health
 
 ## Endpoints
+- `GET /v1/predictions`: probabilidades experimentales de los cinco horizontes con LightGBM (Binance Spot BTC/USDT, input 5m), métricas de test y estado de calibración/abstención.
 - `GET /health`: estado de la API y conectividad con PostgreSQL.
 - `GET /v1/market/candles`: consulta velas por sÃ­mbolo, timeframe, exchange y mercado.
 - `GET /v1/system/ingestion`: Ãºltimo estado, errores y timestamp de ingesta por fuente.
@@ -233,3 +234,16 @@ coverage y build en cada cambio del frontend.
 ### Market Workbench
 
 La vista Mercado incorpora overlays EMA(20), EMA(50) y Bandas de Bollinger, además de paneles RSI(14) y MACD(12/26/9) sincronizados por rango temporal con el gráfico principal. El ATR(14) y el RSI actual se muestran como métricas. Los indicadores se calculan en el cliente a partir de las velas OHLCV del exchange/timeframe seleccionado, con warm-up explícito. No generan recomendaciones ni señales de entrada/salida. Pruebas unitarias de los cálculos en `frontend/src/indicators.test.ts`.
+
+
+## Inferencia experimental (workspace Predicciones)
+
+La API carga los cinco artefactos LightGBM versionados localmente y calcula las features causales
+sobre las ultimas velas 5m cerradas de Binance Spot BTC/USDT. Los modelos y metadatos se cachean
+en memoria del proceso. El endpoint devuelve la distribucion bajista/neutral/alcista, la clase
+argmax, la fecha de entrenamiento y metricas historicas de test.
+
+Importante: las probabilidades aun no estan calibradas; la probabilidad maxima no debe leerse
+como confianza estadistica. El panel muestra accuracy del modelo frente al baseline mayoritario,
+balanced accuracy, macro-F1 y Brier. El sistema permanece en abstencion: no aplica umbrales
+selectivos hasta que se validen en un holdout cronologico posterior y no emite senales de trading.

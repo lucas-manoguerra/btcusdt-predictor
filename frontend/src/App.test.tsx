@@ -6,6 +6,18 @@ vi.mock("./MarketChart", () => ({ MarketChart: ({ data }: { data: unknown[] }) =
 const candle = { open_time: "2026-12-09T12:00:00Z", open: 90000, high: 91000, low: 89500, close: 90500, volume: 12 };
 const source = { exchange: "binance", market_type: "spot", symbol: "BTC/USDT", timeframe: "5m", last_candle_at: "2026-12-09T12:00:00Z", last_error: null, consecutive_errors: 0 };
 const inventory = { datasets: [], models: [], evaluations: [], logs: [] };
+const predictionPayload = {
+  status: "experimental", exchange: "binance", market_type: "spot", symbol: "BTC/USDT",
+  timeframe: "5m", as_of: "2026-12-09T12:00:00Z", generated_at: "2026-12-09T12:01:00Z",
+  candle_count: 100, disclaimer: "Experimental only",
+  predictions: ["5m", "15m", "1h", "4h", "24h"].map((horizon) => ({
+    horizon, probabilities: { bearish: 0.2, neutral: 0.6, bullish: 0.2 },
+    top_class: "neutral", top_probability: 0.6, model: "LightGBM",
+    model_created_at: "2026-12-09T10:00:00Z",
+    test_metrics: { accuracy: 0.64, balanced_accuracy: 0.36, macro_f1: 0.35, multiclass_brier: 0.49, majority_accuracy: 0.73 },
+    calibration_status: "not_calibrated", decision_status: "abstain_unvalidated",
+  })),
+};
 function mockApi() {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -13,6 +25,7 @@ function mockApi() {
     if (url.endsWith("/health")) return new Response(JSON.stringify({ status: "ok" }));
     if (url.includes("/ingestion")) return new Response(JSON.stringify([source]));
     if (url.includes("/candles")) return new Response(JSON.stringify([candle]));
+    if (url.includes("/predictions")) return new Response(JSON.stringify(predictionPayload));
     if (url.includes("/system/jobs")) return new Response(JSON.stringify([]));
     if (url.includes("/inventory")) return new Response(JSON.stringify(inventory));
     return new Response("not found", { status: 404 });
@@ -47,5 +60,18 @@ describe("control center", () => {
     const fetchMock = mockApi(); renderApp();
     fireEvent.click(await screen.findByText("Build dataset"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/v1/system/jobs", expect.objectContaining({ method: "POST" })));
+  });
+});
+
+describe("prediction workspace", () => {
+  it("renders experimental class probabilities and abstention state", async () => {
+    const fetchMock = mockApi();
+    renderApp();
+    fireEvent.click(await screen.findByText("Predicciones"));
+    expect(await screen.findByText("Predicción experimental · no es una señal validada")).toBeInTheDocument();
+    expect((await screen.findAllByText("Clase más probable")).length).toBe(5);
+    expect(screen.getAllByText("60.0%").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("No calibrado").length).toBe(5);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/predictions", undefined);
   });
 });

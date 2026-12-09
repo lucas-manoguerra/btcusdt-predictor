@@ -8,6 +8,26 @@ export type Candle = {
 export type Job = { id: string; task: string; status: string; started_at: string; exit_code?: number | null };
 export type Asset = { name: string; size_bytes: number; modified_at: string; type: string };
 export type Inventory = { datasets: Asset[]; models: Asset[]; evaluations: Asset[]; logs: Asset[] };
+export type PredictionHorizon = "5m" | "15m" | "1h" | "4h" | "24h";
+export type PredictionClass = "bearish" | "neutral" | "bullish";
+export type PredictionResult = {
+  horizon: PredictionHorizon;
+  probabilities: Record<PredictionClass, number>;
+  top_class: PredictionClass;
+  top_probability: number;
+  model: string;
+  model_created_at: string;
+  test_metrics: { accuracy: number | null; balanced_accuracy: number | null; macro_f1: number | null; multiclass_brier: number | null; majority_accuracy: number | null };
+  calibration_status: "not_calibrated";
+  decision_status: "abstain_unvalidated";
+};
+export type PredictionResponse = {
+  status: "experimental";
+  exchange: string; market_type: string; symbol: string; timeframe: string;
+  as_of: string; generated_at: string; candle_count: number;
+  predictions: PredictionResult[];
+  disclaimer: string;
+};
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init);
