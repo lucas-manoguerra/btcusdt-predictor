@@ -260,3 +260,14 @@ uv run python -m app.models.calibrate_selective --dataset data/processed/binance
 El experimento separa cronologicamente 60% train, 10% early stopping, 15% calibracion/umbrales y 15% test final, con purgado temporal por horizonte. Compara probabilidades raw, temperature scaling e isotonic one-vs-rest, ECE top-label, Brier, log-loss y abstencion para coberturas nominales del 50%, 70% y 90%. Los resultados JSON se guardan en `models/evaluations/`.
 
 **Resultado del experimento 2026-12-09:** temperature scaling reduce claramente el error de calibracion en 4h y 24h, pero no mejora de forma consistente los cinco horizontes. Isotonic colapsa las predicciones hacia neutral y se descarta. Los umbrales selectivos tampoco superan de forma fiable al baseline mayoritario. Por tanto, ningun calibrador ni umbral se promueve a produccion; la API sigue experimental y en abstencion. Informe: `docs/calibration-selective-evaluation.md`.
+## Sensibilidad de etiquetas y diagnóstico train/validation
+
+La búsqueda de umbrales causales compara Logistic Regression y LightGBM en train/validation
+cronológicos, con purga temporal y baseline mayoritaria. No consulta el segmento test.
+
+```powershell
+uv run python -m app.models.label_validation_sweep --dataset data/processed/binance_spot_BTCUSDT_5m.parquet
+```
+
+El protocolo, métricas y limitaciones se documentan en [docs/label-validation-sweep.md](docs/label-validation-sweep.md).
+Los resultados JSON se guardan en models/evaluations/ (directorio excluido de Git).

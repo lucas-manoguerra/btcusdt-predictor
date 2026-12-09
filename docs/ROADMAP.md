@@ -21,10 +21,10 @@
 - [x] LightGBM multiclass baseline for all five horizons
 - [x] Chronological 70/15/15 split with horizon-length purge between partitions
 - [x] Test metrics: accuracy, balanced accuracy, macro-F1, multiclass log-loss and Brier
-- [ ] Real-data training run once database history is available
+- [x] Real-data training run on Binance Spot BTC/USDT 5m historical data
 - [ ] Multi-exchange normalization, spread and cross-exchange dispersion
-- [ ] Probability calibration and class-imbalance analysis
-- [ ] Robust walk-forward folds and benchmark comparisons
+- [x] Experimental probability calibration and class-imbalance analysis (not promoted to production)
+- [x] Walk-forward folds and CPU benchmark comparisons (experimental; new holdout still required)
 
 ## Phase 3 — Context and agent simulation
 - [ ] News/social ingestion with source attribution and terms-of-service compliance
