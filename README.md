@@ -51,6 +51,7 @@ Health: http://localhost:8000/health
 - `GET /health`: estado de la API y conectividad con PostgreSQL.
 - GET /v1/market/candles: consulta velas OHLCV por símbolo, timeframe, exchange y mercado.
 - GET /v1/market/stream: Server-Sent Events para actualizaciones intravela OHLCV.
+- GET /v1/calibration: resultados maduros, estado del calibrador rolling y métricas temporales.
 - `GET /v1/system/ingestion`: Ãºltimo estado, errores y timestamp de ingesta por fuente.
 
 Ejemplo:
@@ -275,4 +276,4 @@ Los resultados JSON se guardan en models/evaluations/ (directorio excluido de Gi
 
 ### Stream de mercado y calibración online
 
-El gráfico recibe actualizaciones incrementales por Server-Sent Events. La vela en formación se actualiza según la frecuencia del colector (20 segundos por defecto); todavía no es un feed tick-by-tick nativo del exchange. La calibración online permanece desactivada hasta registrar predicciones inmutables, outcomes maduros y la política exacta de etiquetas usada al entrenar.
+El motor online captura snapshots inmutables cada 30 segundos (una observación por vela cerrada y horizonte), resuelve outcomes cuando existe la vela futura exacta y está cerrada, y evalúa temperature scaling por horizonte y versión del modelo. Requiere 100 outcomes maduros y solo activa el calibrador si mejora simultáneamente log-loss (al menos 0.5%) y Brier en el 30% cronológico de validación. No reentrena LightGBM y mantiene las probabilidades raw si no supera el control. Dashboard: Online calibration. Detalles en docs/online-calibration.md.

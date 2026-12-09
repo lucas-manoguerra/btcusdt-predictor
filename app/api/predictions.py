@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Candle
 from app.db.session import get_session
 from app.features.engineering import build_features
+from app.prediction.online_calibration import apply_temperature
+from app.prediction.online_service import get_calibration_state, persist_forecasts
 
 router = APIRouter(prefix="/v1/predictions", tags=["predictions"])
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,14 +65,19 @@ async def get_predictions(
     if len(rows) < 60:
         raise HTTPException(503, "Insufficient closed 5m candles; at least 60 are required")
 
-    candles = pd.DataFrame([{
-        "open_time": row.open_time,
-        "open": float(row.open),
-        "high": float(row.high),
-        "low": float(row.low),
-        "close": float(row.close),
-        "volume": float(row.volume),
-    } for row in rows])
+    candles = pd.DataFrame(
+        [
+            {
+                "open_time": row.open_time,
+                "open": float(row.open),
+                "high": float(row.high),
+                "low": float(row.low),
+                "close": float(row.close),
+                "volume": float(row.volume),
+            }
+            for row in rows
+        ]
+    )
     candles["open_time"] = pd.to_datetime(candles["open_time"], utc=True)
     features = build_features(candles)
     latest_features = features.iloc[[-1]]
@@ -96,30 +103,50 @@ async def get_predictions(
         if total <= 0:
             raise HTTPException(500, f"Invalid probability sum for horizon {horizon}")
         probabilities = probabilities / total
+        raw_probabilities = probabilities.copy()
+        model_version = str(metadata.get("created_at") or "unknown")
+        calibration_state = None
+        if hasattr(session, "scalar"):
+            calibration_state = await get_calibration_state(session, horizon, model_version)
+        calibration_active = calibration_state is not None and calibration_state.status == "active"
+        if calibration_active:
+            probabilities = apply_temperature(
+                probabilities.reshape(1, -1), float(calibration_state.temperature)
+            )[0]
         best = int(np.argmax(probabilities))
         metrics = metadata.get("metrics", {})
-        results.append({
-            "horizon": horizon,
-            "probabilities": {
-                CLASS_NAMES[index]: round(float(probabilities[index]), 6)
-                for index in range(3)
-            },
-            "top_class": CLASS_NAMES[best],
-            "top_probability": round(float(probabilities[best]), 6),
-            "model": metadata.get("model", "LightGBM"),
-            "model_created_at": metadata.get("created_at"),
-            "test_metrics": {
-                "accuracy": metrics.get("accuracy"),
-                "balanced_accuracy": metrics.get("balanced_accuracy"),
-                "macro_f1": metrics.get("macro_f1"),
-                "multiclass_brier": metrics.get("multiclass_brier"),
-                "majority_accuracy": (metrics.get("majority_baseline") or {}).get("accuracy"),
-            },
-            "calibration_status": "not_calibrated",
-            "decision_status": "abstain_unvalidated",
-        })
+        results.append(
+            {
+                "horizon": horizon,
+                "probabilities": {
+                    CLASS_NAMES[index]: round(float(probabilities[index]), 6) for index in range(3)
+                },
+                "top_class": CLASS_NAMES[best],
+                "top_probability": round(float(probabilities[best]), 6),
+                "model": metadata.get("model", "LightGBM"),
+                "model_created_at": metadata.get("created_at"),
+                "test_metrics": {
+                    "accuracy": metrics.get("accuracy"),
+                    "balanced_accuracy": metrics.get("balanced_accuracy"),
+                    "macro_f1": metrics.get("macro_f1"),
+                    "multiclass_brier": metrics.get("multiclass_brier"),
+                    "majority_accuracy": (metrics.get("majority_baseline") or {}).get("accuracy"),
+                },
+                "calibration_status": "active" if calibration_active else "collecting_or_rejected",
+                "calibration_temperature": (
+                    float(calibration_state.temperature) if calibration_active else 1.0
+                ),
+                "raw_probabilities": {
+                    CLASS_NAMES[index]: round(float(raw_probabilities[index]), 6)
+                    for index in range(3)
+                },
+                "decision_status": "abstain_unvalidated",
+            }
+        )
 
     latest = rows[-1]
+    if hasattr(session, "add") and hasattr(session, "commit") and hasattr(session, "scalar"):
+        await persist_forecasts(session, rows, results)
     return {
         "status": "experimental",
         "exchange": exchange,

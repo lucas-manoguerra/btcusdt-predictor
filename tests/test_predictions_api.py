@@ -85,5 +85,5 @@ def test_prediction_endpoint_returns_five_experimental_distributions(monkeypatch
     assert result["predictions"][0]["probabilities"] == {
         "bearish": 0.2, "neutral": 0.6, "bullish": 0.2,
     }
-    assert result["predictions"][0]["calibration_status"] == "not_calibrated"
+    assert result["predictions"][0]["calibration_status"] == "collecting_or_rejected"
     assert result["predictions"][0]["decision_status"] == "abstain_unvalidated"

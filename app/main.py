@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -9,14 +10,23 @@ from app.api.routes import router
 from app.core.config import settings
 from app.db.models import Base
 from app.db.session import engine
+from app.prediction.scheduler import online_learning_loop
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
-    yield
-    await engine.dispose()
+    scheduler = asyncio.create_task(online_learning_loop(), name="online-learning")
+    try:
+        yield
+    finally:
+        scheduler.cancel()
+        try:
+            await scheduler
+        except asyncio.CancelledError:
+            pass
+        await engine.dispose()
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)

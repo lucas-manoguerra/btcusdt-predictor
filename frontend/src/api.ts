@@ -18,7 +18,9 @@ export type PredictionResult = {
   model: string;
   model_created_at: string;
   test_metrics: { accuracy: number | null; balanced_accuracy: number | null; macro_f1: number | null; multiclass_brier: number | null; majority_accuracy: number | null };
-  calibration_status: "not_calibrated";
+  calibration_status: "active" | "collecting_or_rejected";
+  calibration_temperature: number;
+  raw_probabilities: Record<PredictionClass, number>;
   decision_status: "abstain_unvalidated";
 };
 export type PredictionResponse = {
@@ -41,3 +43,26 @@ export const formatDate = (value: string | null | undefined): string =>
   value ? new Date(value).toLocaleString("es-AR") : "Sin datos";
 export const formatBytes = (bytes: number): string =>
   bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(2)} MB`;
+
+
+export type CalibrationHorizon = {
+  status: "collecting" | "active" | "rejected";
+  matured_samples: number;
+  temperature?: number;
+  train_samples?: number;
+  validation_samples?: number;
+  raw_log_loss?: number;
+  calibrated_log_loss?: number;
+  raw_brier?: number;
+  calibrated_brier?: number;
+  reason?: string;
+};
+export type CalibrationResponse = {
+  status: string;
+  method: string;
+  minimum_samples: number;
+  rolling_window: number;
+  validation_policy: string;
+  horizons: Record<PredictionHorizon, CalibrationHorizon>;
+  disclaimer: string;
+};

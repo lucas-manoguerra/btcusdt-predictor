@@ -26,6 +26,14 @@ function mockApi() {
     if (url.includes("/ingestion")) return new Response(JSON.stringify([source]));
     if (url.includes("/candles")) return new Response(JSON.stringify([candle]));
     if (url.includes("/predictions")) return new Response(JSON.stringify(predictionPayload));
+    if (url.includes("/calibration")) return new Response(JSON.stringify({
+      status: "experimental", method: "temperature_scaling", minimum_samples: 100,
+      rolling_window: 1000, validation_policy: "chronological_70_30",
+      horizons: Object.fromEntries(["5m", "15m", "1h", "4h", "24h"].map((horizon) => [
+        horizon, { status: "collecting", matured_samples: 12, reason: "collecting" },
+      ])),
+      disclaimer: "Calibration is experimental",
+    }));
     if (url.includes("/system/jobs")) return new Response(JSON.stringify([]));
     if (url.includes("/inventory")) return new Response(JSON.stringify(inventory));
     return new Response("not found", { status: 404 });
@@ -71,7 +79,19 @@ describe("prediction workspace", () => {
     expect(await screen.findByText("Predicción experimental · no es una señal validada")).toBeInTheDocument();
     expect((await screen.findAllByText("Clase más probable")).length).toBe(5);
     expect(screen.getAllByText("60.0%").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("No calibrado").length).toBe(5);
+    expect(screen.getAllByText("En evaluación").length).toBe(5);
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/predictions", undefined);
+  });
+});
+
+
+describe("online calibration workspace", () => {
+  it("shows maturity and temporal validation for each horizon", async () => {
+    const fetchMock = mockApi();
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: /online/i }));
+    expect(await screen.findByText("OUTCOME TRACKING")).toBeInTheDocument();
+    expect((await screen.findAllByText("12")).length).toBe(5);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/calibration", undefined);
   });
 });

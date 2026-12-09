@@ -5,7 +5,7 @@ import {
   ChevronRight, CircleAlert, Clock3, Database, Gauge, LayoutDashboard, Play,
   RefreshCw, Server, Settings2, ShieldCheck, SquareTerminal, TrendingUp, Boxes,
 } from "lucide-react";
-import { api, formatBytes, formatDate, type Asset, type Candle, type Inventory, type Job, type PredictionResponse, type Source } from "./api";
+import { api, formatBytes, formatDate, type Asset, type Candle, type CalibrationResponse, type Inventory, type Job, type PredictionResponse, type Source } from "./api";
 import { MarketChart } from "./MarketChart";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { calculateIndicators } from "./indicators";
@@ -14,7 +14,7 @@ const navigation = [
   ["overview", "Resumen", LayoutDashboard], ["sources", "Fuentes", Cable],
   ["market", "Mercado", ChartCandlestick], ["datasets", "Datasets", Database],
   ["models", "Modelos IA", BrainCircuit], ["training", "Entrenamiento", Boxes],
-  ["evaluation", "Evaluación", ShieldCheck], ["predictions", "Predicciones", TrendingUp],
+  ["evaluation", "Evaluación", ShieldCheck], ["calibration", "Online calibration", Gauge], ["predictions", "Predicciones", TrendingUp],
   ["system", "Sistema y logs", SquareTerminal], ["settings", "Configuración", Settings2],
 ] as const;
 const timeframes = ["5m", "15m", "1h", "4h", "1d"];
@@ -57,6 +57,7 @@ export default function App() {
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: () => api<Job[]>("/v1/system/jobs"), refetchInterval: 5_000 });
   const inventory = useQuery({ queryKey: ["inventory"], queryFn: () => api<Inventory>("/v1/system/inventory"), refetchInterval: 30_000 });
   const predictions = useQuery({ queryKey: ["predictions"], queryFn: () => api<PredictionResponse>("/v1/predictions"), enabled: page === "predictions", refetchInterval: 30_000, retry: false });
+  const calibration = useQuery({ queryKey: ["calibration"], queryFn: () => api<CalibrationResponse>("/v1/calibration"), enabled: page === "calibration", refetchInterval: 30_000, retry: false });
   const runJob = useMutation({
     mutationFn: (payload: Record<string, string>) => api<Job>("/v1/system/jobs", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
@@ -123,6 +124,7 @@ export default function App() {
         {page === "evaluation" && <AssetSection title="Evaluation reports" description="Resultados y diagnósticos experimentales" data={inventory.data?.evaluations ?? []}/>}
         {page === "system" && <><div className="metric-grid compact"><Metric label="ACTIVE JOBS" value={String(activeJobs)} detail="Procesos en ejecución" icon={<Gauge size={17}/>}/><Metric label="TOTAL JOBS" value={String(jobs.data?.length ?? 0)} detail="Historial disponible" icon={<SquareTerminal size={17}/>}/><Metric label="API STATUS" value={health.isSuccess ? "Online" : "Offline"} detail="FastAPI local" icon={<Server size={17}/>}/><Metric label="REFRESH" value="5s" detail="Estado de procesos" icon={<RefreshCw size={17}/>}/></div><JobTable data={jobs.data ?? []}/><AssetSection title="Application logs" description="Logs persistidos de los jobs" data={inventory.data?.logs ?? []}/></>}
         {page === "training" && <section className="surface operation-panel"><BrainCircuit size={30}/><h2>Training workspace</h2><p>Ejecuta experimentos desde el panel. Cada tarea queda registrada y sus resultados se guardan en el inventario.</p><div className="operation-actions"><button disabled={isBusy} onClick={() => execute("build_dataset")}>Build dataset</button><button disabled={isBusy} onClick={() => execute("train", { horizon: "1h" })}>Train 1h</button><button disabled={isBusy} onClick={() => execute("train", { horizon: "24h" })}>Train 24h</button></div></section>}
+        {page === "calibration" && <CalibrationPanel data={calibration.data} loading={calibration.isLoading} error={calibration.error ? String(calibration.error) : null} onRefresh={() => void calibration.refetch()}/>}
         {page === "predictions" && <PredictionPanel data={predictions.data} loading={predictions.isLoading} error={predictions.error ? String(predictions.error) : null} onRefresh={() => void predictions.refetch()}/>}
         {page === "settings" && <section className="surface empty-state"><Settings2 size={30}/><h2>System configuration</h2><p>La configuración de exchanges, mercados y parámetros se conectará al backend con validación y persistencia.</p></section>}
         <footer>QUANTLAB · EXPERIMENTAL RESEARCH SOFTWARE · NO ES UNA SEÑAL DE INVERSIÓN</footer>
@@ -130,11 +132,28 @@ export default function App() {
     </main>
   </div>;
 }
+function CalibrationPanel({ data, loading, error, onRefresh }: { data?: CalibrationResponse; loading: boolean; error: string | null; onRefresh: () => void }) {
+  const label = (status: string) => status === "active" ? "Activa" : status === "rejected" ? "Rechazada" : "Recolectando";
+  return <div className="prediction-workspace">
+    <div className="prediction-alert"><ShieldCheck size={17}/><div><strong>Calibraci��n online independiente</strong><p>Temperature scaling sobre pron��sticos hist��ricos maduros. No reentrena LightGBM; solo ajusta probabilidades si mejora en un bloque temporal posterior.</p></div></div>
+    <div className="prediction-toolbar"><div><span className="eyebrow">OUTCOME TRACKING</span><p>Se requieren 100 resultados maduros por horizonte.</p></div><button onClick={onRefresh} disabled={loading}><RefreshCw size={14}/> Resolver / actualizar</button></div>
+    {loading && <div className="surface empty-state"><Activity size={25}/><h2>Evaluando resultados maduros</h2></div>}
+    {error && <div className="error-banner"><CircleAlert size={17}/><span>{error}</span></div>}
+    {data && <><div className="metric-grid compact"><Metric label="M��TODO" value="Temperature" detail="Escalado de logits" icon={<Gauge size={17}/>}/><Metric label="M��NIMO" value={String(data.minimum_samples)} detail="Outcomes por horizonte" icon={<Database size={17}/>}/><Metric label="VENTANA" value={String(data.rolling_window)} detail="M��ximo de observaciones" icon={<Clock3 size={17}/>}/><Metric label="VALIDACI��N" value="70 / 30" detail="Split cronol��gico" icon={<ShieldCheck size={17}/>}/></div>
+    <div className="prediction-grid">{Object.entries(data.horizons).map(([horizon, item]) => <section className="surface prediction-card" key={horizon}>
+      <div className="prediction-card-head"><div><span>HORIZONTE</span><h2>{horizon}</h2></div><span className={"pill " + (item.status === "active" ? "success" : item.status === "rejected" ? "danger" : "neutral")}>{label(item.status)}</span></div>
+      <div className="prediction-summary"><span>Pron��sticos maduros</span><strong>{item.matured_samples}</strong><small>{item.train_samples ?? 0} train / {item.validation_samples ?? 0} validation</small></div>
+      <div className="prediction-metrics"><div><span>Temperatura</span><b>{item.temperature?.toFixed(3) ?? "1.000"}</b></div><div><span>Log-loss raw</span><b>{item.raw_log_loss?.toFixed(4) ?? "N/D"}</b></div><div><span>Log-loss calibrado</span><b>{item.calibrated_log_loss?.toFixed(4) ?? "N/D"}</b></div><div><span>Brier raw</span><b>{item.raw_brier?.toFixed(4) ?? "N/D"}</b></div><div><span>Brier calibrado</span><b>{item.calibrated_brier?.toFixed(4) ?? "N/D"}</b></div></div>
+      <div className="abstention-note">{item.reason ?? "Esperando suficiente historial de resultados."}</div>
+    </section>)}</div><p className="prediction-footnote">{data.disclaimer}</p></>}
+  </div>;
+}
+
 function PredictionPanel({ data, loading, error, onRefresh }: { data?: PredictionResponse; loading: boolean; error: string | null; onRefresh: () => void }) {
   const labels = { bearish: "Bajista", neutral: "Neutral", bullish: "Alcista" } as const;
   const percent = (value: number | null | undefined) => value == null ? "N/D" : (value * 100).toFixed(1) + "%";
   return <div className="prediction-workspace">
-    <div className="prediction-alert"><CircleAlert size={17}/><div><strong>Predicción experimental · no es una señal validada</strong><p>Las probabilidades son salidas directas de LightGBM y todavía no están calibradas. No se emite una decisión de compra/venta ni se aplica un umbral de abstención sin validar.</p></div></div>
+    <div className="prediction-alert"><CircleAlert size={17}/><div><strong>Predicción experimental · no es una señal validada</strong><p>Las probabilidades usan calibración online solo cuando supera la validación temporal; de lo contrario se mantienen las salidas originales de LightGBM. No se emite una decisión de compra/venta ni se aplica un umbral de abstención sin validar.</p></div></div>
     <div className="prediction-toolbar"><div><span className="eyebrow">BINANCE SPOT · BTC/USDT · INPUT 5M</span><p>{data ? "Última vela cerrada: " + formatDate(data.as_of) + " · " + data.candle_count + " velas" : "Esperando inferencia del modelo"}</p></div><button onClick={onRefresh} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
     {loading && <div className="surface empty-state"><Activity size={25}/><h2>Calculando probabilidades</h2><p>Cargando modelos y construyendo features sobre velas cerradas.</p></div>}
     {error && <div className="error-banner"><CircleAlert size={17}/><span>No hay predicción disponible: {error}. Verifica que los artefactos LightGBM estén montados y que haya al menos 60 velas cerradas.</span></div>}
@@ -142,7 +161,7 @@ function PredictionPanel({ data, loading, error, onRefresh }: { data?: Predictio
       <div className="prediction-card-head"><div><span>HORIZONTE</span><h2>{item.horizon}</h2></div><span className="pill neutral">Experimental</span></div>
       <div className="probability-list">{(["bearish", "neutral", "bullish"] as const).map((key) => <div className="probability-row" key={key}><div><span>{labels[key]}</span><b>{percent(item.probabilities[key])}</b></div><div className="probability-track"><i className={"probability-fill " + key} style={{ width: percent(item.probabilities[key]) }}/></div></div>)}</div>
       <div className="prediction-summary"><span>Clase más probable</span><strong>{labels[item.top_class]}</strong><small>Probabilidad máxima del modelo: {percent(item.top_probability)} · no equivale a confianza calibrada</small></div>
-      <div className="prediction-metrics"><div><span>Accuracy modelo (test)</span><b>{percent(item.test_metrics.accuracy)}</b></div><div><span>Accuracy baseline (test)</span><b>{percent(item.test_metrics.majority_accuracy)}</b></div><div><span>Balanced accuracy</span><b>{percent(item.test_metrics.balanced_accuracy)}</b></div><div><span>Macro F1</span><b>{percent(item.test_metrics.macro_f1)}</b></div><div><span>Brier score</span><b>{item.test_metrics.multiclass_brier?.toFixed(3) ?? "N/D"}</b></div><div><span>Calibración</span><b className="warning-text">No calibrado</b></div></div>
+      <div className="prediction-metrics"><div><span>Accuracy modelo (test)</span><b>{percent(item.test_metrics.accuracy)}</b></div><div><span>Accuracy baseline (test)</span><b>{percent(item.test_metrics.majority_accuracy)}</b></div><div><span>Balanced accuracy</span><b>{percent(item.test_metrics.balanced_accuracy)}</b></div><div><span>Macro F1</span><b>{percent(item.test_metrics.macro_f1)}</b></div><div><span>Brier score</span><b>{item.test_metrics.multiclass_brier?.toFixed(3) ?? "N/D"}</b></div><div><span>Calibración</span><b className={item.calibration_status === "active" ? "positive" : "warning-text"}>{item.calibration_status === "active" ? "Activa" : "En evaluación"}</b></div></div>
       <div className="abstention-note">{(item.test_metrics.accuracy ?? 0) < (item.test_metrics.majority_accuracy ?? 0) ? "Accuracy inferior al baseline mayoritario en test. " : ""}Decisión: abstención activa. Umbral selectivo aún no validado.</div>
     </section>)}</div><p className="prediction-footnote">Modelo: LightGBM multiclass · Entrenado: {formatDate(data.predictions[0]?.model_created_at)} · Brier score de test disponible en artefactos; no se interpreta como calibración validada. {data.disclaimer}</p></>}
   </div>;

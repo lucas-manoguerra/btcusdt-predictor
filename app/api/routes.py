@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Candle, IngestionStatus
 from app.db.session import SessionLocal, get_session
+from app.prediction.online_service import refresh_calibration_states
 
 router = APIRouter(prefix="/v1")
 
@@ -136,3 +137,21 @@ async def market_stream(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/calibration")
+async def online_calibration_status(session: AsyncSession = Depends(get_session)):
+    """Resolve mature forecast outcomes and refresh rolling calibration diagnostics."""
+    states = await refresh_calibration_states(session)
+    return {
+        "status": "experimental",
+        "method": "temperature_scaling",
+        "minimum_samples": 100,
+        "rolling_window": 1000,
+        "validation_policy": "chronological_70_30",
+        "horizons": states,
+        "disclaimer": (
+            "Calibration is applied only when temporal holdout log-loss and Brier "
+            "both improve. This is probability calibration, not model retraining."
+        ),
+    }
