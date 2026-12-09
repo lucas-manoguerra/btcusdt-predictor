@@ -299,3 +299,8 @@ log-loss, Brier multiclass, ECE classwise one-vs-rest y bins de confiabilidad. C
 un baseline uniforme y otro de prior de clases estimado exclusivamente en el 70% de entrenamiento.
 Desglosa métricas por régimen solo cuando el holdout del segmento alcanza 30 observaciones.
 Esta evaluación es descriptiva: no selecciona modelos, no modifica calibración ni activa señales.
+
+
+### Incertidumbre estadística de las comparaciones
+
+La comparación de clasificadores calcula intervalos de confianza del 95% mediante bootstrap pareado de bloques móviles sobre predicciones fuera de muestra. El remuestreo conserva bloques temporales contiguos dentro de cada fold y utiliza por defecto una longitud igual al mayor entre 12 velas y el horizonte evaluado. También informa intervalos de la diferencia de cada modelo contra el baseline mayoritario. Estos intervalos describen incertidumbre de muestreo bajo esa longitud de bloque; no corrigen la selección repetida de modelos ni sustituyen un holdout final intacto. Se pueden ajustar mediante los argumentos --bootstrap-repetitions (mínimo 100) y --bootstrap-block-length.
