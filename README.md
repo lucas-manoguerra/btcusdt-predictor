@@ -92,3 +92,29 @@ Pruebas:
 uv run ruff check app tests scripts
 uv run pytest -q
 ```
+## Dataset y entrenamiento LightGBM
+
+Las dependencias Python se administran con **uv**. En desarrollo local no usar `pip install`; el lockfile `uv.lock` fija las versiones resueltas.
+
+Sincronizar entorno:
+```powershell
+uv sync --extra dev
+```
+
+Construir dataset Parquet desde las velas 5m almacenadas:
+```powershell
+uv run python -m app.datasets.build --exchange binance --market-type spot
+```
+
+Entrenar el baseline para un horizonte:
+```powershell
+uv run python -m app.models.train_baseline --dataset data/processed/binance_spot_BTCUSDT_5m.parquet --horizon 1h
+```
+
+Los horizontes disponibles son `5m`, `15m`, `1h`, `4h` y `24h`. Cada modelo se guarda en `models/artifacts/` con sus métricas y columnas de entrada. Los datasets se guardan en `data/processed/`; ambos directorios están excluidos de Git.
+
+El constructor reindexa las velas en una grilla estricta de 5 minutos. Los intervalos faltantes permanecen como NaN y se excluyen las muestras cuyo lookback de 50 velas o ventana futura tenga huecos. No se rellenan precios sintéticos.
+
+La partición es cronológica 70/15/15 con purga del número de velas del horizonte entre segmentos. El conjunto de prueba no participa en early stopping. Se reportan accuracy, balanced accuracy, macro-F1, log-loss multiclase y Brier multiclase. Esto es un baseline experimental, no una señal de trading validada.
+
+Docker también instala las dependencias con uv a partir de `uv.lock`.

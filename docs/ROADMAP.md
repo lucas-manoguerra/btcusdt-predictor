@@ -17,10 +17,14 @@
 - [x] Causal OHLCV feature engineering (returns, EMA, RSI, ATR, realized volatility, relative volume, candle structure)
 - [x] Direction labels for 5m, 15m, 1h, 4h and 24h from a 5m base series
 - [x] Volatility-aware neutral band and unavailable-future masking
+- [x] Parquet dataset builder with strict 5m grid and gap-aware sample eligibility
+- [x] LightGBM multiclass baseline for all five horizons
+- [x] Chronological 70/15/15 split with horizon-length purge between partitions
+- [x] Test metrics: accuracy, balanced accuracy, macro-F1, multiclass log-loss and Brier
+- [ ] Real-data training run once database history is available
 - [ ] Multi-exchange normalization, spread and cross-exchange dispersion
-- [ ] Feature/label dataset builder from persisted candles
-- [ ] LightGBM baseline and walk-forward evaluation
 - [ ] Probability calibration and class-imbalance analysis
+- [ ] Robust walk-forward folds and benchmark comparisons
 
 ## Phase 3 — Context and agent simulation
 - [ ] News/social ingestion with source attribution and terms-of-service compliance
