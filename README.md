@@ -247,3 +247,16 @@ Importante: las probabilidades aun no estan calibradas; la probabilidad maxima n
 como confianza estadistica. El panel muestra accuracy del modelo frente al baseline mayoritario,
 balanced accuracy, macro-F1 y Brier. El sistema permanece en abstencion: no aplica umbrales
 selectivos hasta que se validen en un holdout cronologico posterior y no emite senales de trading.
+
+
+## Calibracion y prediccion selectiva
+
+Ejecutar por horizonte:
+
+```powershell
+uv run python -m app.models.calibrate_selective --dataset data/processed/binance_spot_BTCUSDT_5m.parquet --horizon 1h
+```
+
+El experimento separa cronologicamente 60% train, 10% early stopping, 15% calibracion/umbrales y 15% test final, con purgado temporal por horizonte. Compara probabilidades raw, temperature scaling e isotonic one-vs-rest, ECE top-label, Brier, log-loss y abstencion para coberturas nominales del 50%, 70% y 90%. Los resultados JSON se guardan en `models/evaluations/`.
+
+**Resultado del experimento 2026-12-09:** temperature scaling reduce claramente el error de calibracion en 4h y 24h, pero no mejora de forma consistente los cinco horizontes. Isotonic colapsa las predicciones hacia neutral y se descarta. Los umbrales selectivos tampoco superan de forma fiable al baseline mayoritario. Por tanto, ningun calibrador ni umbral se promueve a produccion; la API sigue experimental y en abstencion. Informe: `docs/calibration-selective-evaluation.md`.
