@@ -154,3 +154,20 @@ uv run python -m app.models.compare_models --dataset data/processed/binance_spot
 ```
 
 Repetir con `15m`, `1h`, `4h` o `24h`. Los informes JSON quedan en `models/evaluations/` (ignorado por Git). La importancia negativa o cercana a cero indica que permutar esa variable no empeoró el balanced accuracy en estas ventanas; no demuestra que la variable sea inútil en otros períodos. No eliminar variables ni elegir hiperparámetros basándose en estas mismas ventanas: reservar un holdout posterior para la decisión final.
+
+
+## Diagnostico de etiquetas, pesos y calibracion
+
+Para cada horizonte se pueden comparar tres estrategias de pesos de clase (sin pesos,
+inversa de frecuencia con raiz cuadrada e inversa completa) en las mismas ventanas
+walk-forward. La temperatura de calibracion se ajusta exclusivamente con validacion y se
+aplica congelada al bloque de prueba; no cambia la clase argmax, pero puede mejorar o
+empeorar log-loss y Brier.
+
+```powershell
+uv run python -m app.models.analyze_label_balance --dataset data/processed/binance_spot_BTCUSDT_5m.parquet --horizon 1h
+```
+
+Los resultados guardan distribucion y fechas de train/validation/test, prediccion por clase,
+metricas y temperatura en `models/evaluations/`. No se cambia la etiqueta ni los pesos
+por defecto hasta validar la estabilidad en datos posteriores.
