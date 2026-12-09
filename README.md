@@ -96,7 +96,7 @@ La disponibilidad de símbolos, mercados y métodos depende de cada exchange y d
 - Validar con walk-forward y medir fees, spread y slippage antes de paper trading.
 
 ## Estado del proyecto
-La ingesta de Binance spot BTC/USDT 5m dispone de 180 dias de historico continuo (51.839 velas verificadas, sin huecos en la grilla). Se han entrenado baselines LightGBM y ejecutado evaluaciones walk-forward para los cinco horizontes. Los resultados siguen siendo exploratorios: la balanced accuracy mejora modestamente frente al baseline mayoritario, pero la accuracy global es inferior y todavia no hay predicciones operativas ni estrategia validada. Otras combinaciones de exchange/mercado requieren verificacion individual.
+La ingesta de Binance spot BTC/USDT 5m dispone de 180 dias de historico continuo (mas de 51.800 velas verificadas, sin huecos en la grilla). Se han entrenado baselines LightGBM y ejecutado evaluaciones walk-forward para los cinco horizontes. Los resultados siguen siendo exploratorios: la balanced accuracy mejora modestamente frente al baseline mayoritario, pero la accuracy global es inferior y todavia no hay predicciones operativas ni estrategia validada. Otras combinaciones de exchange/mercado requieren verificacion individual.
 
 ## Features y etiquetas (base 5m)
 El módulo `app/features/engineering.py` calcula variables causales sobre velas cerradas: retornos logarítmicos, gaps de EMA, RSI, ATR relativo, volatilidad realizada, volumen relativo y estructura de vela. Los períodos de calentamiento quedan como NaN; no se rellenan con información futura.
