@@ -15,3 +15,8 @@ The API starts a background cycle every 30 seconds to capture one forecast per n
 ## Limitations
 
 This is a rolling temporal holdout gate, not a fully nested prequential benchmark; repeated refreshes can reuse historical observations. It is an operational guard, not evidence of trading profitability. Keep the final test holdout untouched and retain abstention. Base-model retraining remains out of scope.
+
+
+## Prequential online evaluation
+
+GET /v1/evaluation/online also reports a maturity-aware prequential score. For each forecast origin, the expanding class-prior baseline is built only from earlier forecasts whose outcomes had already resolved by that origin. Earlier snapshots that were still pending at the time are excluded, even if their outcomes are known today. A minimum of 30 such mature outcomes is required before scoring a forecast. The model and baseline are then scored on the same eligible forecasts, with aggregate and regime-level metrics. The existing chronological 70/30 panel remains a rolling diagnostic and must not be treated as a final untouched test set.

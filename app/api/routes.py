@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Candle, ForecastSnapshot, IngestionStatus
 from app.db.session import SessionLocal, get_session
-from app.prediction.online_evaluation import evaluate_probabilities
+from app.prediction.online_evaluation import evaluate_prequential, evaluate_probabilities
 from app.prediction.online_service import refresh_calibration_states
 
 router = APIRouter(prefix="/v1")
@@ -166,28 +166,52 @@ async def online_evaluation(session: AsyncSession = Depends(get_session)):
     horizons = {}
     for horizon in ("5m", "15m", "1h", "4h", "24h"):
         rows = (
-            await session.execute(
-                select(ForecastSnapshot)
-                .where(
-                    ForecastSnapshot.horizon == horizon,
-                    ForecastSnapshot.outcome_class.is_not(None),
+            (
+                await session.execute(
+                    select(ForecastSnapshot)
+                    .where(
+                        ForecastSnapshot.horizon == horizon,
+                        ForecastSnapshot.outcome_class.is_not(None),
+                    )
+                    .order_by(ForecastSnapshot.forecast_open_time.desc())
+                    .limit(1000)
                 )
-                .order_by(ForecastSnapshot.forecast_open_time.desc())
-                .limit(1000)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         rows.reverse()
         if rows:
             latest_version = rows[-1].model_version
             rows = [row for row in rows if row.model_version == latest_version]
-        evaluation = evaluate_probabilities(
-            [json.loads(row.probabilities_json) for row in rows],
-            [row.outcome_class for row in rows],
-            [row.regime for row in rows],
-        ) if rows else {"status": "insufficient_data", "samples": 0, "minimum_samples": 30}
+        probabilities = [json.loads(row.probabilities_json) for row in rows]
+        labels = [row.outcome_class for row in rows]
+        regimes = [row.regime for row in rows]
+        evaluation = (
+            evaluate_probabilities(probabilities, labels, regimes)
+            if rows
+            else {"status": "insufficient_data", "samples": 0, "minimum_samples": 30}
+        )
+        prequential = (
+            evaluate_prequential(
+                probabilities,
+                labels,
+                regimes,
+                [row.forecast_open_time for row in rows],
+                [row.resolved_at for row in rows],
+            )
+            if rows
+            else {
+                "status": "insufficient_data",
+                "samples": 0,
+                "available_samples": 0,
+                "minimum_history": 30,
+            }
+        )
         horizons[horizon] = {
             "model_version": rows[-1].model_version if rows else None,
             **evaluation,
+            "prequential": prequential,
         }
     return {
         "status": "experimental",
@@ -196,5 +220,5 @@ async def online_evaluation(session: AsyncSession = Depends(get_session)):
         "method": "chronological_70_30",
         "metrics": ["accuracy", "log_loss", "multiclass_brier", "classwise_ece"],
         "horizons": horizons,
-        "disclaimer": "Descriptive evaluation only. Baseline priors use training segment only. No model selection or trading signal.",
+        "disclaimer": "Descriptive evaluation only. The prequential expanding prior uses only earlier matured outcomes. The 70/30 holdout is a repeated diagnostic, not a final untouched test. No model selection or trading signal.",
     }

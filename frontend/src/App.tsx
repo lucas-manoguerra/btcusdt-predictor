@@ -150,6 +150,16 @@ function OnlineEvaluationPanel({ data, loading, error, onRefresh }: { data?: Onl
         <div className="prediction-metrics"><div><span>Accuracy</span><b>{pct(item.model.accuracy)}</b></div><div><span>Log-loss</span><b>{score(item.model.log_loss)}</b></div><div><span>Brier</span><b>{score(item.model.brier)}</b></div><div><span>ECE</span><b>{score(item.model.ece)}</b></div><div><span>Confianza media</span><b>{pct(item.model.mean_confidence)}</b></div></div>
         <h3 className="eyebrow">BASELINES · MISMO HOLDOUT</h3>
         <div className="prediction-metrics">{Object.entries(item.baselines ?? {}).map(([name, baseline]) => <div key={name}><span>{name === "uniform" ? "Uniforme" : "Prior de train"} · Log-loss</span><b>{score(baseline.log_loss)}</b></div>)}</div>
+        <h3 className="eyebrow">PREQUENTIAL · BASELINE SIN LOOK-AHEAD</h3>
+        {item.prequential?.status === "evaluated" && item.prequential.model ? <>
+          <div className="prediction-summary"><span>Pronósticos puntuados</span><strong>{item.prequential.scored_samples}</strong><small>{item.prequential.available_samples} maduros · mínimo {item.prequential.minimum_history} resultados ya resueltos en cada origen</small></div>
+          <div className="prediction-metrics">
+            <div><span>Modelo · Log-loss</span><b>{score(item.prequential.model.log_loss)}</b></div>
+            <div><span>Prior causal · Log-loss</span><b>{score(item.prequential.baselines?.maturity_aware_expanding_prior?.log_loss)}</b></div>
+            <div><span>Modelo · Brier</span><b>{score(item.prequential.model.brier)}</b></div>
+            <div><span>Prior causal · Brier</span><b>{score(item.prequential.baselines?.maturity_aware_expanding_prior?.brier)}</b></div>
+          </div>
+        </> : <div className="abstention-note">Evaluación prequential pendiente: {item.prequential?.available_samples ?? item.samples ?? 0} resultados disponibles. Se requieren al menos {item.prequential?.minimum_history ?? 30} resultados anteriores ya maduros en el origen de cada pronóstico.</div>}
         <h3 className="eyebrow">RELIABILITY · PROBABILIDAD VS FRECUENCIA OBSERVADA</h3>
         <div className="reliability-list">{item.model.reliability.map((bin) => <div className="reliability-row" key={bin.class_name + bin.bin}><span>{bin.class_name} · {Math.round(bin.mean_probability * 100)}%</span><div className="probability-track"><i style={{ width: pct(bin.observed_frequency) }}/></div><b>{pct(bin.observed_frequency)}</b><small>n={bin.count}</small></div>)}</div>
         <h3 className="eyebrow">MÉTRICAS POR RÉGIMEN · HOLDOUT</h3>

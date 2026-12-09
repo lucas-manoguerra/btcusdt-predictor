@@ -80,6 +80,7 @@ export type OnlineEvaluationHorizon = {
   model_version: string | null; status: string; samples?: number; minimum_samples?: number;
   total_samples?: number; train_samples?: number; validation_samples?: number;
   split_policy?: string; model?: OnlineScore;
+  prequential?: { status: string; method?: string; scored_samples?: number; available_samples?: number; minimum_history?: number; model?: OnlineScore; baselines?: Record<string, OnlineScore>; regimes?: Record<string, { status: string; samples: number } | { model: OnlineScore; expanding_prior: OnlineScore }> };
   baselines?: Record<string, OnlineScore>;
   regimes?: Record<string, OnlineScore | { status: string; samples: number; minimum_samples: number }>;
 };
